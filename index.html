@@ -1,23 +1,31 @@
 <!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Optik Okuyucu</title>
 <meta name="claude:search" content="Telefon kamerasıyla optik form okuma uygulaması. Sınav yapılandırılır, QR kodlu ve köşe referans karelili A4 optik form üretilir, kamera formu hizalayıp öğrenci numarası ve cevapları okur, düzeltme ekranı ve CSV/JSON çıktı sunar. Optik okuyucu, OMR, kelebek form.">
 <style>
-:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f5f5f2;--fg:#1c1c1a;--cd:#fff;--ac:#1a6b4a;--mu:#6b6b66;--bd:#d8d8d0;--wr:#c0392b;--am:#d98e04}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#151513;--fg:#eee;--cd:#222220;--ac:#4cc38a;--mu:#9a9a94;--bd:#3a3a36;--wr:#ff6b5b;--am:#f0b429}}
-:root[data-theme=dark]{--bg:#151513;--fg:#eee;--cd:#222220;--ac:#4cc38a;--mu:#9a9a94;--bd:#3a3a36;--wr:#ff6b5b;--am:#f0b429}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark;--bg:#050d14;--fg:#dcf3e8;--cd:#0a1a24;--ac:#2ee6a6;--mu:#7fa3a0;--bd:#16414a;--wr:#ff7a6b;--am:#ffd23f;--gl:#c8ff4d;--bl:#1fd6e0}
+#ff{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+#ff i{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--gl);box-shadow:0 0 8px 3px rgba(200,255,77,.6);opacity:0;animation:dr var(--d) ease-in-out infinite,bk var(--b) ease-in-out infinite}
+#ff i.b{background:var(--bl);box-shadow:0 0 10px 3px rgba(31,214,224,.5)}
+@keyframes dr{0%,100%{transform:translate(0,0)}50%{transform:translate(var(--x),var(--y))}}
+@keyframes bk{0%,100%{opacity:0}40%,60%{opacity:.95}}
+@media(prefers-reduced-motion:reduce){#ff{display:none}.fl{animation:none!important}}
+header,nav,section{position:relative;z-index:1}
+header{display:flex;gap:12px;align-items:center;margin:4px 0 6px}h1{font-size:20px;margin:0;text-shadow:0 0 14px rgba(200,255,77,.5)}header small{color:var(--mu)}
+.fl{width:12px;height:12px;border-radius:50%;background:var(--gl);box-shadow:0 0 14px 5px rgba(200,255,77,.6);animation:pl 2.4s ease-in-out infinite}@keyframes pl{50%{opacity:.35;box-shadow:0 0 6px 2px rgba(200,255,77,.3)}}
+input:focus,textarea:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 2px rgba(46,230,166,.25)}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:12px 12px 40px;max-width:760px;margin:auto}
+body{margin:0;background:radial-gradient(ellipse at 15% 0,#0b2e3a 0,transparent 55%) fixed,radial-gradient(ellipse at 90% 100%,#08301f 0,transparent 50%) fixed,var(--bg);color:var(--fg);font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:12px 12px 40px;max-width:760px;margin:auto}
 nav{display:flex;gap:6px;margin-bottom:12px;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:6px 0;z-index:5}
 nav button{flex:1;padding:10px 4px;border:1px solid var(--bd);background:var(--cd);color:var(--fg);border-radius:8px;font-weight:600}
-nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
-section{display:none;background:var(--cd);border:1px solid var(--bd);border-radius:12px;padding:14px}section.on{display:block}
+nav button.on{background:var(--ac);color:#02140d;border-color:var(--ac);box-shadow:0 0 14px rgba(46,230,166,.55)}
+section{display:none;background:rgba(10,26,36,.88);border:1px solid var(--bd);border-radius:14px;padding:14px;box-shadow:0 0 28px rgba(31,214,224,.08)}section.on{display:block}
 label{display:block;font-size:12px;color:var(--mu);margin:8px 0 3px}
 input,textarea{width:100%;box-sizing:border-box;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
 .row{display:grid;grid-template-columns:1fr 62px 52px 34px 34px 34px;gap:5px;margin:5px 0}
 .row button{padding:0}button{font:inherit;border:1px solid var(--bd);background:var(--bg);color:var(--fg);border-radius:8px;padding:9px 12px}
-.pri{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600}
+.pri{background:var(--ac);color:#02140d;border-color:var(--ac);font-weight:700;box-shadow:0 0 12px rgba(46,230,166,.4)}
 #sheet{background:#fff;color:#000;border:1px solid var(--bd);margin-top:10px;overflow-x:auto}#sheet svg{width:100%;height:auto;display:block}
 .cvw{position:relative}#cv{width:100%;border-radius:10px;background:#000;display:block}
-#st{margin:8px 0;padding:9px;border-radius:8px;background:var(--bg);font-weight:600}
+#st{margin:8px 0;padding:9px;border-radius:8px;background:var(--bg);font-weight:600;border-left:3px solid var(--gl)}
 .g{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0}.qn{font-size:11px;color:var(--mu);width:20px;text-align:right}
 .c{width:32px;height:32px;padding:0;font-weight:700}.c.s1{background:var(--am);color:#000}.c.s2{background:var(--wr);color:#fff}.c.s3{opacity:.55}
 table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--bd);padding:6px;text-align:left;font-size:13px}
@@ -25,7 +33,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--bd
 @page{size:A4;margin:0}
 @media print{body *{visibility:hidden}#sheet,#sheet *{visibility:visible}#sheet{position:absolute;left:0;top:0;width:210mm;border:0;margin:0}}
 </style></head><body>
-<nav id="nav"><button data-t="cfg" class="on">Sınav</button><button data-t="frm">Form</button><button data-t="scn">Oku</button><button data-t="res">Sonuç</button></nav>
+<div id="ff" aria-hidden="true"></div><header><span class="fl"></span><div><h1>Optik Okuyucu</h1><small>ateş böceği · biyolüminesans</small></div></header><nav id="nav"><button data-t="cfg" class="on">Sınav</button><button data-t="frm">Form</button><button data-t="scn">Oku</button><button data-t="res">Sonuç</button></nav>
 
 <section id="cfg" class="on">
 <label>Sınav adı</label><input id="nm">
@@ -36,7 +44,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--bd
 <p><button class="pri" id="mk">Optik formu oluştur →</button></p>
 </section>
 
-<section id="frm"><p class="mu">Yazdırmak için: sayfanın <b>Export → PDF</b> menüsünü kullanın (A4, ölçek %100). Siyah köşe kareleri ve QR kod kesilmemeli.</p><div id="wn" class="warn"></div><div id="sheet"></div></section>
+<section id="frm"><p class="mu"><b>Yazdırma:</b> aşağıdaki A4 form görselini (300 dpi) basılı tutup (bilgisayarda sağ tıklayıp) kaydedin; sonra yazdırın. Yazıcıda <b>ölçek %100 / gerçek boyut</b> seçin, “sayfaya sığdır” kapalı olsun. Siyah kareler ve QR kod kesilmemeli.</p><div class="g"><button id="csvg">SVG kodunu kopyala</button><button onclick="try{window.print()}catch(e){}">Yazdır</button></div><div id="wn" class="warn"></div><img id="png" alt="Optik form" style="display:none;width:100%;border:1px solid var(--bd);margin-top:10px;background:#fff"><div id="sheet"></div></section>
 
 <section id="scn">
 <div class="cvw"><canvas id="cv" width="960" height="720"></canvas><video id="vid" playsinline muted style="display:none"></video></div>
@@ -58,7 +66,7 @@ try{const s=localStorage.getItem('omr1');if(s)S=Object.assign(S,JSON.parse(s))}c
 const save=()=>{try{localStorage.setItem('omr1',JSON.stringify(S))}catch(e){}};
 const L5='ABCDEF';
 /* ---------- sekmeler ---------- */
-function tab(t){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));if(t=='res')rres();if(t!='scn')stopCam()}
+function tab(t){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));if(t=='res')rres();if(t!='scn')stopCam();$('ff').style.display=t=='scn'?'none':''}
 $('nav').onclick=e=>{if(e.target.dataset.t)tab(e.target.dataset.t)};
 /* ---------- yapılandırma ---------- */
 function rc(){$('nm').value=S.name;$('ic').value=S.idCols;$('key').value=S.key;
@@ -71,32 +79,40 @@ $('nm').oninput=e=>{S.name=e.target.value;save()};$('key').oninput=e=>{S.key=e.t
 $('ic').oninput=e=>{S.idCols=Math.max(1,Math.min(12,+e.target.value||1));save()};
 $('mk').onclick=()=>{S.courses.forEach(c=>{c.o=Math.max(2,Math.min(6,c.o))});S.uid=Date.now().toString(36);save();rf();tab('frm')};
 /* ---------- form yerleşimi (mm) ---------- */
-const FID=[[12,12],[198,12],[12,285],[198,285]];
-function lay(C){const it=[],lb=[];const R0=112,RH=5.5,ROWS=Math.floor((270-R0)/RH);
-const mo=Math.max(...C.courses.map(c=>c.o)),W=8+mo*6+4,nc=Math.floor(176/W);
-for(let c=0;c<C.idCols;c++)for(let d=0;d<10;d++)it.push({k:'i',c,d,x:22+c*6.5,y:58+d*5});
-let col=0,r=0;
-C.courses.forEach((co,ci)=>{if(r>ROWS-3){col++;r=0}lb.push({x:17+col*W,y:R0+r*RH,t:co.n,b:1});r++;
-for(let q=0;q<co.q;q++){if(r>=ROWS){col++;r=0}const y=R0+r*RH;lb.push({x:17+col*W+8,y,t:q+1,e:1});
-for(let o=0;o<co.o;o++)it.push({k:'q',ci,q,o,x:17+col*W+11+o*6,y});r++}});
-return{it,lb,warn:col>=nc?'Uyarı: sorular sayfaya sığmıyor (soru/şık sayısını azaltın).':''}}
+const FID=[[12,12],[198,12],[12,285],[198,285],[105,12],[105,285],[12,148],[198,148]];
+function lay(C){const it=[],lb=[],R0=112,mo=Math.max(...C.courses.map(c=>c.o));
+for(let c=0;c<C.idCols;c++)for(let d=0;d<10;d++)it.push({k:'i',c,d,r:2,x:22+c*6.5,y:58+d*5});
+const flow=(s,m,em)=>{const RH=5.5*s,ROWS=Math.floor((272-R0)/RH),W=s*(16+(mo-1)*6),nc=Math.floor(176/W);let col=0,r=0;const pl=[];
+const hd=t=>{if(em)pl.push({col,r,t,b:1});r++};
+C.courses.forEach((co,ci)=>{if(m=='A'){if(ci&&r>0){col++;r=0}}else if(r>ROWS-3){col++;r=0}
+hd(co.n);for(let q=0;q<co.q;q++){if(r>=ROWS){col++;r=0;hd(co.n+' (devam)')}if(em)pl.push({col,r,ci,q,o:co.o});r++}});
+const used=col+1;
+if(em){const x0=17+Math.max(0,(176-used*W)/2);pl.forEach(p=>{const y=R0+p.r*RH,cx=x0+p.col*W;if(p.b)lb.push({x:cx,y,t:p.t,b:1});else{lb.push({x:cx+8*s,y,t:p.q+1,f:2.4*s});for(let o=0;o<p.o;o++)it.push({k:'q',ci:p.ci,q:p.q,o,r:2*s,f:2.2*s,x:cx+11*s+o*6*s,y})}})}
+return used<=nc};
+let s=1,m='A',f=0;for(let t=1;t>=.8&&!f;t-=.04)if(flow(t,'A',0)){s=t;m='A';f=1}
+for(let t=1;t>=.7&&!f;t-=.04)if(flow(t,'B',0)){s=t;m='B';f=1}
+if(!f){s=.7;m='B'}
+const ok=flow(s,m,1);
+return{it,lb,warn:ok?'':'Uyarı: sorular en küçük ölçekte bile sığmıyor (toplam soru sayısını azaltın).'}}
 const ser=C=>'OMR1|'+S.uid+'|'+encodeURIComponent(C.name)+'|'+C.idCols+'|'+C.courses.map(c=>encodeURIComponent(c.n)+','+c.q+','+c.o).join(';');
 function parse(t){const p=t.split('|');return{uid:p[1],name:decodeURIComponent(p[2]),idCols:+p[3],courses:p[4].split(';').map(x=>{const a=x.split(',');return{n:decodeURIComponent(a[0]),q:+a[1],o:+a[2]}})}}
 function rf(){const{it,lb,warn}=lay(S);$('wn').textContent=warn;
-let s=`<svg viewBox="0 0 210 297" xmlns="http://www.w3.org/2000/svg" font-family="Arial,sans-serif"><rect width="210" height="297" fill="#fff"/>`;
+let s=`<svg width="210mm" height="297mm" viewBox="0 0 210 297" xmlns="http://www.w3.org/2000/svg" font-family="Arial,sans-serif"><rect width="210" height="297" fill="#fff"/>`;
 FID.forEach(([x,y])=>s+=`<rect x="${x-4}" y="${y-4}" width="8" height="8" fill="#000"/>`);
-s+=`<text x="105" y="20" font-size="6" font-weight="700" text-anchor="middle">${esc(S.name)}</text><text x="22" y="34" font-size="3">Ad Soyad: ..................................................</text><text x="22" y="44" font-size="3">Sınıf / Salon: ..............................</text>`;
+s+=`<text x="105" y="26" font-size="6" font-weight="700" text-anchor="middle">${esc(S.name)}</text><text x="22" y="34" font-size="3">Ad Soyad: ..................................................</text><text x="22" y="44" font-size="3">Sınıf / Salon: ..............................</text>`;
 s+=`<text x="22" y="53" font-size="2.6" fill="#444">ÖĞRENCİ NUMARASI</text>`;
 const q=qrcode(0,'M');q.addData(ser(S));q.make();const n=q.getModuleCount(),m=34/(n+0);
 for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))s+=`<rect x="${(152+c*m).toFixed(2)}" y="${(28+r*m).toFixed(2)}" width="${(m+.03).toFixed(2)}" height="${(m+.03).toFixed(2)}"/>`;
-lb.forEach(l=>s+=l.b?`<text x="${l.x}" y="${l.y+1}" font-size="3" font-weight="700">${esc(l.t)}</text>`:`<text x="${l.x}" y="${l.y+.9}" font-size="2.4" text-anchor="end">${l.t}</text>`);
-it.forEach(b=>s+=`<circle cx="${b.x}" cy="${b.y}" r="2" fill="none" stroke="#000" stroke-width=".25"/><text x="${b.x}" y="${b.y+.8}" font-size="2.2" fill="#aaa" text-anchor="middle">${b.k=='i'?b.d:L5[b.o]}</text>`);
-$('sheet').innerHTML=s+'</svg>'}
+lb.forEach(l=>s+=l.b?`<text x="${l.x}" y="${l.y+1}" font-size="3" font-weight="700">${esc(l.t)}</text>`:`<text x="${l.x}" y="${l.y+.9}" font-size="${l.f}" text-anchor="end">${l.t}</text>`);
+it.forEach(b=>s+=`<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="none" stroke="#000" stroke-width=".25"/><text x="${b.x}" y="${b.y+.8}" font-size="${b.f||2.2}" fill="#aaa" text-anchor="middle">${b.k=='i'?b.d:L5[b.o]}</text>`);
+s+='</svg>';$('sheet').innerHTML=s;SVGT=s;png(s)}
+let SVGT='';
+function png(s){const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=2480;c.height=3508;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);try{$('png').src=c.toDataURL('image/png');$('png').style.display='block'}catch(e){}};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s)}
 /* ---------- görüntü işleme ---------- */
 const V=$('vid'),cv=$('cv'),cx=cv.getContext('2d',{willReadFrequently:true});
 let run=false,paused=false,stream,lock=null,prev=null,stab=0,qrC=null,qt=0,lastT=0,cur=null;
 const stat=(t,c)=>{$('st').textContent=t;$('st').style.color=c||''};
-function hom(F,P){const A=[];for(let i=0;i<4;i++){const[X,Y]=F[i],[x,y]=P[i];A.push([X,Y,1,0,0,0,-x*X,-x*Y,x],[0,0,0,X,Y,1,-y*X,-y*Y,y])}
+function hom(F,P){const R=[];F.forEach(([X,Y],i)=>{const[x,y]=P[i];R.push([X,Y,1,0,0,0,-x*X,-x*Y,x],[0,0,0,X,Y,1,-y*X,-y*Y,y])});const A=Array.from({length:8},(_,i)=>Array.from({length:9},(_,j)=>R.reduce((s,r)=>s+r[i]*r[j],0)));
 for(let i=0;i<8;i++){let m=i;for(let r=i+1;r<8;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];
 for(let r=0;r<8;r++){if(r==i)continue;const f=A[r][i]/A[i][i];for(let c=i;c<9;c++)A[r][c]-=f*A[i][c]}}return A.map((r,i)=>r[8]/r[i])}
 const mp=(H,X,Y)=>{const w=H[6]*X+H[7]*Y+1;return[(H[0]*X+H[1]*Y+H[2])/w,(H[3]*X+H[4]*Y+H[5])/w]};
@@ -115,22 +131,22 @@ if(C.length<4)return null;const mx=Math.max(...C.map(c=>c.a)),K=C.filter(c=>c.a>
 const pk=f=>K.reduce((b,c)=>f(c)>f(b)?c:b),tl=pk(c=>-(c.x+c.y)),br=pk(c=>c.x+c.y),tr=pk(c=>c.x-c.y),bl=pk(c=>c.y-c.x);
 if(new Set([tl,tr,bl,br]).size<4)return null;const q=[tl,tr,bl,br].map(c=>[c.x,c.y]);
 const t=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]),l=Math.hypot(q[2][0]-q[0][0],q[2][1]-q[0][1]),r=t/l;
-return r>.45&&r<.95?q:null}
+return r>.45&&r<.95?{q,K}:null}
 function analyze(once){const w=cv.width,h=cv.height,img=cx.getImageData(0,0,w,h),d=img.data,g=new Uint8Array(w*h);
 for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
-const q=find(g,w,h);lock=q;
+const f=find(g,w,h),q=f&&f.q;lock=q;
 if(!q){stab=0;prev=null;stat('Form aranıyor… dört köşe karesi görünsün','');return}
 if(prev&&q.every((p,i)=>Math.hypot(p[0]-prev[i][0],p[1]-prev[i][1])<7))stab++;else stab=0;prev=q;
 if(!once&&stab<3){stat('Kilitleniyor… sabit tutun','var(--am)');return}
-readForm(img,g,w,h,q,once)}
+readForm(img,g,w,h,q,once,f.K)}
 function pick(ds){let mi=0;ds.forEach((v,i)=>{if(v>ds[mi])mi=i});const mx=ds[mi];if(mx<.14)return[-1,0];
 if(ds.filter(v=>v>Math.max(.2,.55*mx)).length>1)return[-2,2];return[mi,mx<.22?1:0]}
-function readForm(img,g,w,h,q,once){let C=qrC;
+function readForm(img,g,w,h,q,once,K){let C=qrC;
 if(!C){const r=jsQR(img.data,w,h);if(r&&r.data.indexOf('OMR1|')==0){C=qrC=parse(r.data)}
 else if(!once&&++qt<6){stat('Kilitlendi — QR kod okunuyor…','var(--am)');return}else{C=S;}}
-qt=0;const H=hom(FID,q),sc=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])/186,rp=1.05*sc,{it}=lay(C);
+qt=0;const Fp=FID.slice(0,4),Pp=q.slice(),H0=hom(Fp,Pp);FID.slice(4).forEach(f=>{const[a,b]=mp(H0,f[0],f[1]);let best=null,bd=1e9;K.forEach(c=>{const d=Math.hypot(c.x-a,c.y-b);if(d<bd){bd=d;best=c}});if(best&&bd<.04*w){Fp.push(f);Pp.push([best.x,best.y])}});const H=hom(Fp,Pp),sc=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])/186,{it}=lay(C);
 const px=(x,y)=>{x=Math.round(x);y=Math.round(y);return x<0||y<0||x>=w||y>=h?255:g[y*w+x]};
-it.forEach(b=>{const[p,r]=mp(H,b.x,b.y);let s=0,n=0;for(let a=-2;a<=2;a++)for(let c=-2;c<=2;c++){if(a*a+c*c>5)continue;s+=px(p+a*rp/2,r+c*rp/2);n++}b.m=s/n});
+it.forEach(b=>{const[p,r]=mp(H,b.x,b.y),rp=.52*b.r*sc;let s=0,n=0;for(let a=-2;a<=2;a++)for(let c=-2;c<=2;c++){if(a*a+c*c>5)continue;s+=px(p+a*rp/2,r+c*rp/2);n++}b.m=s/n});
 const ms=it.map(b=>b.m).sort((a,b)=>a-b),paper=ms[Math.floor(ms.length*.9)]||255;it.forEach(b=>b.d=Math.max(0,(paper-b.m)/paper));
 const ids=[],ans=C.courses.map(c=>Array.from({length:c.q},()=>[]));
 for(let c=0;c<C.idCols;c++)ids.push(pick(it.filter(b=>b.k=='i'&&b.c==c).sort((a,b)=>a.d-b.d?0:0).sort((a,b)=>a.y-b.y).map(b=>b.d)));
@@ -165,5 +181,7 @@ const csv=()=>{const cs=S.res.length?S.res[0].ders.map(d=>d.ad):[];return['ogren
 $('ecsv').onclick=()=>$('out').value=csv();$('ejs').onclick=()=>$('out').value=JSON.stringify({sinav:S.name,anahtar:S.key,sonuclar:S.res},null,1);
 $('cp').onclick=async()=>{const o=$('out');if(!o.value)o.value=csv();try{await navigator.clipboard.writeText(o.value)}catch(e){o.select();try{document.execCommand('copy')}catch(_){}}};
 $('clr').onclick=()=>{if($('clr').dataset.s){S.res=[];save();rres();$('clr').textContent='Tümünü sil';delete $('clr').dataset.s}else{$('clr').dataset.s=1;$('clr').textContent='Emin misiniz? Tekrar dokunun'}};
+$('csvg').onclick=async()=>{try{await navigator.clipboard.writeText(SVGT)}catch(e){}};
+(()=>{const f=$('ff'),r=Math.random;for(let k=0;k<22;k++){const i=document.createElement('i'),z=i.style;if(k%4==0)i.className='b';z.left=r()*100+'%';z.top=r()*100+'%';z.setProperty('--x',(r()*120-60)+'px');z.setProperty('--y',(r()*120-60)+'px');z.setProperty('--d',(7+r()*8)+'s');z.setProperty('--b',(3+r()*4)+'s');z.animationDelay=(-r()*10)+'s';f.appendChild(i)}})();
 rc();
 </script></body></html>

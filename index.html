@@ -30,24 +30,27 @@ input,textarea{width:100%;box-sizing:border-box;padding:9px;border:1px solid var
 .c{width:32px;height:32px;padding:0;font-weight:700}.c.s1{background:var(--am);color:#000}.c.s2{background:var(--wr);color:#fff}.c.s3{opacity:.55}
 table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--bd);padding:6px;text-align:left;font-size:13px}
 .mu{color:var(--mu);font-size:13px}.warn{color:var(--wr);font-weight:600}
+.ex{border:1px solid var(--bd);border-radius:12px;padding:12px;margin:8px 0;background:rgba(5,13,20,.6)}.ex.act{border-color:var(--gl);box-shadow:0 0 16px rgba(200,255,77,.25)}.bd{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--ac);color:var(--ac);margin-left:6px}.ex.act .bd{border-color:var(--gl);color:var(--gl)}.mm{border:1px solid var(--am);border-radius:10px;padding:10px;margin:8px 0;background:rgba(255,210,63,.08)}#act{position:relative;z-index:1;font-size:13px;color:var(--mu);margin:0 0 8px}#act b{color:var(--gl)}#rt{overflow-x:auto}
 @page{size:A4;margin:0}
 @media print{body *{visibility:hidden}#sheet,#sheet *{visibility:visible}#sheet{position:absolute;left:0;top:0;width:210mm;border:0;margin:0}}
 </style></head><body>
-<div id="ff" aria-hidden="true"></div><header><span class="fl"></span><div><h1>Optik Okuyucu</h1><small>ateş böceği · biyolüminesans</small></div></header><nav id="nav"><button data-t="cfg" class="on">Sınav</button><button data-t="frm">Form</button><button data-t="scn">Oku</button><button data-t="res">Sonuç</button></nav>
+<div id="ff" aria-hidden="true"></div><header><span class="fl"></span><div><h1>Optik Okuyucu</h1><small>ateş böceği · biyolüminesans</small></div></header><div id="act"></div><nav id="nav"><button data-t="exm" class="on">Sınavlar</button><button data-t="cfg">Yapı</button><button data-t="frm">Form</button><button data-t="scn">Oku</button><button data-t="res">Sonuç</button></nav>
 
-<section id="cfg" class="on">
-<label>Sınav adı</label><input id="nm">
+<section id="exm" class="on"><div class="g"><button class="pri" id="nw">+ Yeni sınav</button><button id="sa">Arşivi göster</button></div><div id="el"></div></section>
+<section id="cfg">
+<div id="cw" class="warn"></div><label>Sınav adı</label><input id="nm">
 <label>Öğrenci numarası sütun sayısı (1–12)</label><input id="ic" type="number" min="1" max="12">
 <label>Dersler (ad · soru · şık)</label><div id="cl"></div>
 <button id="add" style="margin-top:6px">+ Ders ekle</button>
 <label>Cevap anahtarı (isteğe bağlı, tüm sorular sırayla: ABCDE…)</label><textarea id="key" rows="2"></textarea>
+<label>Öğrenci listesi (her satır: numara ad soyad — Excel'den yapıştırabilirsiniz)</label><textarea id="ro" rows="5" placeholder="101 Ali Yılmaz"></textarea>
 <p><button class="pri" id="mk">Optik formu oluştur →</button></p>
 </section>
 
 <section id="frm"><p class="mu"><b>Yazdırma:</b> aşağıdaki A4 form görselini (300 dpi) basılı tutup (bilgisayarda sağ tıklayıp) kaydedin; sonra yazdırın. Yazıcıda <b>ölçek %100 / gerçek boyut</b> seçin, “sayfaya sığdır” kapalı olsun. Siyah kareler ve QR kod kesilmemeli.</p><div class="g"><button id="csvg">SVG kodunu kopyala</button><button onclick="try{window.print()}catch(e){}">Yazdır</button></div><div id="wn" class="warn"></div><img id="png" alt="Optik form" style="display:none;width:100%;border:1px solid var(--bd);margin-top:10px;background:#fff"><div id="sheet"></div></section>
 
 <section id="scn">
-<div class="cvw"><canvas id="cv" width="960" height="720"></canvas><video id="vid" playsinline muted style="display:none"></video></div>
+<div id="mm"></div><div class="cvw"><canvas id="cv" width="960" height="720"></canvas><video id="vid" playsinline muted style="display:none"></video></div>
 <div id="st">Kamerayı başlatın veya görüntü yükleyin.</div>
 <div class="g"><button class="pri" id="go">📷 Kamerayı aç</button><label style="margin:0"><button onclick="this.nextElementSibling.click()">🖼 Görüntü yükle</button><input type="file" id="fi" accept="image/*" style="display:none"></label></div>
 <div id="rv"></div>
@@ -61,25 +64,29 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--bd
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let S={name:'Deneme Sınavı',idCols:8,key:'',uid:'',courses:[{n:'Türkçe',q:40,o:5},{n:'Matematik',q:40,o:5}],res:[]};
-try{const s=localStorage.getItem('omr1');if(s)S=Object.assign(S,JSON.parse(s))}catch(e){}
-const save=()=>{try{localStorage.setItem('omr1',JSON.stringify(S))}catch(e){}};
+const uidn=()=>'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const mkEx=o=>Object.assign({id:uidn(),name:'Yeni Sınav',date:Date.now(),idCols:8,key:'',roster:'',courses:[{n:'Türkçe',q:40,o:5},{n:'Matematik',q:40,o:5}],res:[],arch:false,formed:false},o||{});
+let DB={exams:[],active:null};
+try{const d=localStorage.getItem('omr2');if(d)DB=JSON.parse(d);else{const s=localStorage.getItem('omr1');if(s){const o=JSON.parse(s);DB.exams.push(mkEx({id:o.uid||uidn(),name:o.name,idCols:o.idCols,key:o.key||'',roster:o.roster||'',courses:o.courses,res:(o.res||[]).map(r=>Object.assign({t:Date.now()},r)),formed:!!o.uid}))}}}catch(e){}
+if(!DB.exams.length)DB.exams.push(mkEx());
+let S=DB.exams.find(e=>e.id==DB.active&&!e.arch)||DB.exams.find(e=>!e.arch)||DB.exams[0];DB.active=S.id;
+const save=()=>{try{localStorage.setItem('omr2',JSON.stringify(DB))}catch(e){}};
 const L5='ABCDEF';
 /* ---------- sekmeler ---------- */
-function tab(t){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));if(t=='res')rres();if(t!='scn')stopCam();$('ff').style.display=t=='scn'?'none':''}
+function tab(t){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));if(t=='res')rres();if(t=='exm')rex();ra();if(t!='scn')stopCam();$('ff').style.display=t=='scn'?'none':''}
 $('nav').onclick=e=>{if(e.target.dataset.t)tab(e.target.dataset.t)};
 /* ---------- yapılandırma ---------- */
-function rc(){$('nm').value=S.name;$('ic').value=S.idCols;$('key').value=S.key;
+function rc(){$('cw').textContent=S.res.length?'⚠ Bu sınavda '+S.res.length+' kâğıt okunmuş. Yapıyı (ders/soru/şık/hane) değiştirirseniz daha önce basılmış formlar uyuşmaz; formu yeniden basmanız gerekir.':'';$('nm').value=S.name;$('ic').value=S.idCols;$('key').value=S.key;$('ro').value=S.roster||'';
 $('cl').innerHTML=S.courses.map((c,i)=>`<div class=row><input data-i=${i} data-f=n value="${esc(c.n)}"><input type=number data-i=${i} data-f=q value=${c.q} min=1 max=100><input type=number data-i=${i} data-f=o value=${c.o} min=2 max=6><button data-a=u data-i=${i}>↑</button><button data-a=d data-i=${i}>↓</button><button data-a=x data-i=${i}>✕</button></div>`).join('')}
 $('cl').oninput=e=>{const t=e.target,c=S.courses[t.dataset.i];if(!c)return;c[t.dataset.f]=t.dataset.f=='n'?t.value:Math.max(2,Math.min(100,+t.value||1));save()};
 $('cl').onclick=e=>{const a=e.target.dataset.a,i=+e.target.dataset.i;if(!a)return;const C=S.courses;
 if(a=='x')C.splice(i,1);if(a=='u'&&i>0)[C[i-1],C[i]]=[C[i],C[i-1]];if(a=='d'&&i<C.length-1)[C[i+1],C[i]]=[C[i],C[i+1]];save();rc()};
 $('add').onclick=()=>{S.courses.push({n:'Ders '+(S.courses.length+1),q:20,o:5});save();rc()};
-$('nm').oninput=e=>{S.name=e.target.value;save()};$('key').oninput=e=>{S.key=e.target.value;save()};
+$('nm').oninput=e=>{S.name=e.target.value;save()};$('key').oninput=e=>{S.key=e.target.value;save()};$('ro').oninput=e=>{S.roster=e.target.value;save()};
 $('ic').oninput=e=>{S.idCols=Math.max(1,Math.min(12,+e.target.value||1));save()};
-$('mk').onclick=()=>{S.courses.forEach(c=>{c.o=Math.max(2,Math.min(6,c.o))});S.uid=Date.now().toString(36);save();rf();tab('frm')};
+$('mk').onclick=()=>{S.courses.forEach(c=>{c.o=Math.max(2,Math.min(6,c.o))});S.formed=true;save();rf();tab('frm')};
 /* ---------- form yerleşimi (mm) ---------- */
-const FID=[[12,12],[198,12],[12,285],[198,285],[105,12],[105,285],[12,148],[198,148]];
+const FID=[[12,12],[198,12],[12,285],[198,285],[105,12],[105,285],[58,12],[152,12],[58,285],[152,285],[12,80],[12,148],[12,216],[198,80],[198,148],[198,216]];
 function lay(C){const it=[],lb=[],R0=112,mo=Math.max(...C.courses.map(c=>c.o));
 for(let c=0;c<C.idCols;c++)for(let d=0;d<10;d++)it.push({k:'i',c,d,r:2,x:22+c*6.5,y:58+d*5});
 const flow=(s,m,em)=>{const RH=5.5*s,ROWS=Math.floor((272-R0)/RH),W=s*(16+(mo-1)*6),nc=Math.floor(176/W);let col=0,r=0;const pl=[];
@@ -94,7 +101,7 @@ for(let t=1;t>=.7&&!f;t-=.04)if(flow(t,'B',0)){s=t;m='B';f=1}
 if(!f){s=.7;m='B'}
 const ok=flow(s,m,1);
 return{it,lb,warn:ok?'':'Uyarı: sorular en küçük ölçekte bile sığmıyor (toplam soru sayısını azaltın).'}}
-const ser=C=>'OMR1|'+S.uid+'|'+encodeURIComponent(C.name)+'|'+C.idCols+'|'+C.courses.map(c=>encodeURIComponent(c.n)+','+c.q+','+c.o).join(';');
+const ser=C=>'OMR1|'+S.id+'|'+encodeURIComponent(C.name)+'|'+C.idCols+'|'+C.courses.map(c=>encodeURIComponent(c.n)+','+c.q+','+c.o).join(';');
 function parse(t){const p=t.split('|');return{uid:p[1],name:decodeURIComponent(p[2]),idCols:+p[3],courses:p[4].split(';').map(x=>{const a=x.split(',');return{n:decodeURIComponent(a[0]),q:+a[1],o:+a[2]}})}}
 function rf(){const{it,lb,warn}=lay(S);$('wn').textContent=warn;
 let s=`<svg width="210mm" height="297mm" viewBox="0 0 210 297" xmlns="http://www.w3.org/2000/svg" font-family="Arial,sans-serif"><rect width="210" height="297" fill="#fff"/>`;
@@ -140,48 +147,87 @@ if(prev&&q.every((p,i)=>Math.hypot(p[0]-prev[i][0],p[1]-prev[i][1])<7))stab++;el
 if(!once&&stab<3){stat('Kilitleniyor… sabit tutun','var(--am)');return}
 readForm(img,g,w,h,q,once,f.K)}
 function pick(ds){let mi=0;ds.forEach((v,i)=>{if(v>ds[mi])mi=i});const mx=ds[mi];if(mx<.14)return[-1,0];
-if(ds.filter(v=>v>Math.max(.2,.55*mx)).length>1)return[-2,2];return[mi,mx<.22?1:0]}
+const o=ds.filter((v,i)=>i!=mi&&v>Math.max(.2,.55*mx));if(o.length){const sc=Math.max(...o);return[mi,mx>=1.15*sc?1:2]}return[mi,mx<.22?1:0]}
 function readForm(img,g,w,h,q,once,K){let C=qrC;
 if(!C){const r=jsQR(img.data,w,h);if(r&&r.data.indexOf('OMR1|')==0){C=qrC=parse(r.data)}
 else if(!once&&++qt<6){stat('Kilitlendi — QR kod okunuyor…','var(--am)');return}else{C=S;}}
+if(C!==S&&C.uid&&C.uid!==S.id&&!IGN[C.uid])return mism(C);
 qt=0;const Fp=FID.slice(0,4),Pp=q.slice(),H0=hom(Fp,Pp);FID.slice(4).forEach(f=>{const[a,b]=mp(H0,f[0],f[1]);let best=null,bd=1e9;K.forEach(c=>{const d=Math.hypot(c.x-a,c.y-b);if(d<bd){bd=d;best=c}});if(best&&bd<.04*w){Fp.push(f);Pp.push([best.x,best.y])}});const H=hom(Fp,Pp),sc=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])/186,{it}=lay(C);
 const px=(x,y)=>{x=Math.round(x);y=Math.round(y);return x<0||y<0||x>=w||y>=h?255:g[y*w+x]};
-it.forEach(b=>{const[p,r]=mp(H,b.x,b.y),rp=.52*b.r*sc;let s=0,n=0;for(let a=-2;a<=2;a++)for(let c=-2;c<=2;c++){if(a*a+c*c>5)continue;s+=px(p+a*rp/2,r+c*rp/2);n++}b.m=s/n});
+it.forEach(b=>{const[p,r]=mp(H,b.x,b.y),rp=.52*b.r*sc;b.px=p;b.py=r;let s=0,n=0;for(let a=-2;a<=2;a++)for(let c=-2;c<=2;c++){if(a*a+c*c>5)continue;s+=px(p+a*rp/2,r+c*rp/2);n++}b.m=s/n});
 const ms=it.map(b=>b.m).sort((a,b)=>a-b),paper=ms[Math.floor(ms.length*.9)]||255;it.forEach(b=>b.d=Math.max(0,(paper-b.m)/paper));
 const ids=[],ans=C.courses.map(c=>Array.from({length:c.q},()=>[]));
 for(let c=0;c<C.idCols;c++)ids.push(pick(it.filter(b=>b.k=='i'&&b.c==c).sort((a,b)=>a.d-b.d?0:0).sort((a,b)=>a.y-b.y).map(b=>b.d)));
 C.courses.forEach((co,ci)=>{for(let k=0;k<co.q;k++)ans[ci][k]=pick(it.filter(b=>b.k=='q'&&b.ci==ci&&b.q==k).sort((a,b)=>a.o-b.o).map(b=>b.d))});
-cur={C,ids,ans};const bad=ids.concat(...ans).filter(x=>x[1]==2).length;
+cur={C,ids,ans,img,q,it,sc};const bad=ids.concat(...ans).filter(x=>x[1]==2).length;
 paused=true;stat(bad?`Okundu — ${bad} belirsiz işaret var, kontrol edin`:'Okundu ✓ — kontrol edip onaylayın',bad?'var(--am)':'var(--ac)');rv()}
+const roster=()=>{const m={};(S.roster||'').split('\n').forEach(l=>{const a=l.trim().match(/^(\d+)[\s;,]+(.+)$/);if(a)m[+a[1]]=a[2].trim()});return m};
+const idStr=ids=>ids.map(x=>x[0]>=0?x[0]:x[0]==-2?'*':'?').join('');
+const who=ids=>{const n=idStr(ids);return[n,/^\d+$/.test(n)?roster()[+n]||null:null]};
+const nameTag=(no,ad)=>!(S.roster||'').trim()?'':ad?`<span style="color:var(--gl);font-weight:700">→ ${esc(ad)}</span>`:`<span class=warn>→ ${/^\d+$/.test(no)?'listede yok':'numara eksik'}</span>`;
+function paint(){if(!cur||!cur.img)return;cx.putImageData(cur.img,0,0);cx.strokeStyle='#2ecc71';cx.lineWidth=5;cx.beginPath();[0,1,3,2,0].forEach((k,i)=>i?cx.lineTo(...cur.q[k]):cx.moveTo(...cur.q[k]));cx.stroke();
+const dot=(b,s)=>{if(!b)return;const r=Math.max(4,.7*b.r*cur.sc);cx.beginPath();cx.arc(b.px,b.py,r,0,7);cx.fillStyle='#ffd23f';cx.fill();cx.lineWidth=2;cx.strokeStyle=s==2?'#ff3b30':s==1?'#ff9500':'#222';cx.stroke()};
+cur.ids.forEach((x,j)=>x[0]>=0&&dot(cur.it.find(b=>b.k=='i'&&b.c==j&&b.d==x[0]),x[1]));
+cur.ans.forEach((a,i)=>a.forEach((x,q)=>x[0]>=0&&dot(cur.it.find(b=>b.k=='q'&&b.ci==i&&b.q==q&&b.o==x[0]),x[1])))}
 function rv(){const{C,ids,ans}=cur,cell=(x,i,j,o)=>`<button class="c s${x[1]||0}" data-i=${i} data-j=${j} data-o=${o}>${x[0]>=0?(o==10?x[0]:L5[x[0]]):x[0]==-2?'*':'·'}</button>`;
-let s=`<p><b>Öğrenci no</b></p><div class=g>${ids.map((x,j)=>cell(x,-1,j,10)).join('')}</div>`;
+const[no,ad]=who(ids);let s=`<p><b>Öğrenci no</b> ${nameTag(no,ad)}</p><div class=g>${ids.map((x,j)=>cell(x,-1,j,10)).join('')}</div>`;
 C.courses.forEach((co,i)=>{s+=`<p><b>${esc(co.n)}</b></p><div class=g>`+ans[i].map((x,j)=>`<span class=qn>${j+1}</span>`+cell(x,i,j,co.o)).join('')+'</div>'});
-$('rv').innerHTML=s+`<div class=g><button class=pri id=ok>✓ Onayla ve sıradaki</button><button id=rt2>↺ Tekrar dene</button></div>`}
-$('rv').onclick=e=>{const t=e.target;if(t.id=='ok')return ok();if(t.id=='rt2')return resume();if(!t.dataset.o)return;
+$('rv').innerHTML=s+`<p class=mu>🟡 işaretlenen · turuncu halka: silik veya çoklu işaret (en koyu seçildi) · kırmızı halka: iki şık neredeyse eşit, kontrol edin · düzeltmek için hücreye dokunun</p><div class=g><button class=pri id=ok>${cur.ei!=null?'✓ Kaydet':'✓ Onayla ve sıradaki'}</button><button id=rt2>${cur.ei!=null?'İptal':'↺ Tekrar dene'}</button></div>`;paint()}
+$('rv').onclick=e=>{const t=e.target;if(t.dataset.d){if(t.dataset.d=='cn'){rv();return}return ok(t.dataset.d)}if(t.id=='ok')return ok();if(t.id=='rt2')return resume();if(!t.dataset.o)return;
 const i=+t.dataset.i,j=+t.dataset.j,o=+t.dataset.o,x=i<0?cur.ids[j]:cur.ans[i][j];x[0]=x[0]+1>=o?-1:x[0]+1;x[1]=0;rv()};
-function resume(){cur=null;qrC=null;stab=0;prev=null;paused=false;$('rv').innerHTML='';if(!run&&!V.srcObject)stat('Görüntü yükleyin veya kamerayı açın.');else stat('Sıradaki formu çerçeveye alın')}
-function ok(){const{C,ids,ans}=cur;S.res.push({sinav:C.name,no:ids.map(x=>x[0]>=0?x[0]:x[0]==-2?'*':'?').join(''),
-ders:C.courses.map((c,i)=>({ad:c.n,cevap:ans[i].map(x=>x[0]>=0?L5[x[0]]:x[0]==-2?'*':'-').join('')}))});save();resume()}
+function resume(){cur=null;qrC=null;stab=0;prev=null;paused=false;$('rv').innerHTML='';$('mm').innerHTML='';if(!run&&!V.srcObject)stat('Görüntü yükleyin veya kamerayı açın.');else stat('Sıradaki formu çerçeveye alın')}
+function rec(){const{C,ids,ans}=cur;return{no:idStr(ids),ad:who(ids)[1]||'',t:Date.now(),ders:C.courses.map((c,i)=>({ad:c.n,cevap:ans[i].map(x=>x[0]>=0?L5[x[0]]:x[0]==-2?'*':'-').join('')}))}}
+function fin(ed){save();ra();resume();if(ed)tab('res')}
+function ok(mode){const r=rec();
+if(cur.ei!=null){const o=S.res[cur.ei];r.t=o.t;r.et=Date.now();S.res[cur.ei]=r;return fin(1)}
+const i=/^\d+$/.test(r.no)?S.res.findIndex(x=>x.no==r.no):-1;
+if(i>=0&&!mode){$('rv').insertAdjacentHTML('afterbegin',`<div class=mm><b>⚠ ${esc(r.no)} numaralı öğrenci bu sınavda zaten okunmuş</b> (${fd(S.res[i].t)}).<div class=g><button class=pri data-d=ow>Üzerine yaz</button><button data-d=nw>Yeni kayıt ekle</button><button data-d=cn>İptal</button></div></div>`);return}
+if(i>=0&&mode=='ow')S.res[i]=r;else S.res.push(r);fin()}
+function editRec(i){const r=S.res[i];const ids=[...r.no].map(ch=>/[0-9]/.test(ch)?[+ch,0]:ch=='*'?[-2,0]:[-1,0]);
+const ans=S.courses.map((co,k)=>{const s=(r.ders[k]||{cevap:''}).cevap;return Array.from({length:co.q},(_,j)=>{const ch=s[j];return[ch&&ch!='-'&&ch!='*'?L5.indexOf(ch):ch=='*'?-2:-1,0]})});
+cur={C:S,ids,ans,img:null,ei:i,q:null,it:[],sc:1};paused=true;qrC=null;cx.fillStyle='#000';cx.fillRect(0,0,cv.width,cv.height);stat('Kayıt düzenleniyor: '+r.no,'var(--gl)');tab('scn');rv()}
 /* ---------- kamera ---------- */
 async function cam(){try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920}}});V.srcObject=stream;await V.play();run=true;paused=false;stat('Formu çerçeveye alın');requestAnimationFrame(loop)}
 catch(e){stat('Kamera açılamadı ('+e.name+'). "Görüntü yükle" ile fotoğraftan okuyabilirsiniz.','var(--wr)')}}
 function stopCam(){run=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;V.srcObject=null}}
 function loop(t){if(!run)return;if(V.videoWidth){const w=960,h=Math.round(w*V.videoHeight/V.videoWidth);if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}
-cx.drawImage(V,0,0,w,h);if(!paused&&t-lastT>220){lastT=t;analyze(false)}
-if(lock){cx.strokeStyle=stab>=3||paused?'#2ecc71':'#f1c40f';cx.lineWidth=5;cx.beginPath();[0,1,3,2,0].forEach((k,i)=>i?cx.lineTo(...lock[k]):cx.moveTo(...lock[k]));cx.stroke()}}
+if(!paused){cx.drawImage(V,0,0,w,h);if(t-lastT>220){lastT=t;analyze(false)}
+if(lock&&!paused){cx.strokeStyle=stab>=3?'#2ecc71':'#f1c40f';cx.lineWidth=5;cx.beginPath();[0,1,3,2,0].forEach((k,i)=>i?cx.lineTo(...lock[k]):cx.moveTo(...lock[k]));cx.stroke()}}}
 requestAnimationFrame(loop)}
-$('go').onclick=cam;
-$('fi').onchange=e=>{const f=e.target.files[0];if(!f)return;stopCam();const im=new Image();im.onload=()=>{const w=960,h=Math.round(w*im.height/im.width);cv.width=w;cv.height=h;cx.drawImage(im,0,0,w,h);paused=false;qrC=null;analyze(true);
+$('go').onclick=()=>{if(S.arch)return stat('Arşivdeki sınava okuma yapılamaz — önce arşivden çıkarın.','var(--wr)');cam()};
+$('fi').onchange=e=>{const f=e.target.files[0];if(!f)return;if(S.arch){stat('Arşivdeki sınava okuma yapılamaz — önce arşivden çıkarın.','var(--wr)');e.target.value='';return}stopCam();const im=new Image();im.onload=()=>{const w=960,h=Math.round(w*im.height/im.width);cv.width=w;cv.height=h;cx.drawImage(im,0,0,w,h);paused=false;qrC=null;analyze(true);
 if(!lock)stat('Dört köşe karesi bulunamadı — formu tam ve düz çekin','var(--wr)');if(lock){cx.strokeStyle='#2ecc71';cx.lineWidth=5;cx.beginPath();[0,1,3,2,0].forEach((k,i)=>i?cx.lineTo(...lock[k]):cx.moveTo(...lock[k]));cx.stroke()}URL.revokeObjectURL(im.src)};im.src=URL.createObjectURL(f);e.target.value=''};
 /* ---------- sonuçlar ---------- */
 function score(r){const k=S.key.toUpperCase().replace(/[^A-F]/g,'');if(!k)return'';let d=0,y=0,b=0,i=0;r.ders.forEach(c=>[...c.cevap].forEach(a=>{const t=k[i++];if(!t)return;if(a=='-')b++;else if(a==t)d++;else y++}));return[d,y,b]}
-function rres(){const rows=S.res.map((r,i)=>{const s=score(r);return`<tr><td>${i+1}</td><td>${esc(r.no)}</td><td>${s?s.join(' / '):''}</td></tr>`}).join('');
-$('rt').innerHTML=`<p class=mu>${S.res.length} kâğıt okundu. Doğru / Yanlış / Boş cevap anahtarı girildiyse hesaplanır.</p><table><tr><th>#</th><th>No</th><th>D / Y / B</th></tr>${rows}</table>`}
-const csv=()=>{const cs=S.res.length?S.res[0].ders.map(d=>d.ad):[];return['ogrenci_no,'+cs.map(c=>'"'+c.replace(/"/g,'""')+'"').join(',')].concat(S.res.map(r=>r.no+','+r.ders.map(d=>d.cevap).join(','))).join('\n')};
-$('ecsv').onclick=()=>$('out').value=csv();$('ejs').onclick=()=>$('out').value=JSON.stringify({sinav:S.name,anahtar:S.key,sonuclar:S.res},null,1);
+function rres(){const rows=S.res.map((r,i)=>{const s=score(r);return`<tr><td>${i+1}</td><td>${esc(r.no)}</td><td>${esc(r.ad||'')}</td><td>${s?s.join(' / '):''}</td><td>${fd(r.t)}</td><td><button data-e=${i}>✎</button> <button data-r=${i}>🗑</button></td></tr>`}).join('');
+$('rt').innerHTML=`<p class=mu><b>${esc(S.name)}</b> — ${S.res.length} kâğıt okundu. Doğru / Yanlış / Boş cevap anahtarı girildiyse hesaplanır.</p><table><tr><th>#</th><th>No</th><th>Ad Soyad</th><th>D / Y / B</th><th>Zaman</th><th></th></tr>${rows}</table>`}
+const csv=()=>{const cs=S.res.length?S.res[0].ders.map(d=>d.ad):[];return['ogrenci_no,ad_soyad,zaman,'+cs.map(c=>'"'+c.replace(/"/g,'""')+'"').join(',')].concat(S.res.map(r=>r.no+',"'+(r.ad||'').replace(/"/g,'""')+'",'+new Date(r.t||0).toISOString()+','+r.ders.map(d=>d.cevap).join(','))).join('\n')};
+$('ecsv').onclick=()=>$('out').value=csv();$('ejs').onclick=()=>$('out').value=JSON.stringify({sinav_id:S.id,sinav:S.name,anahtar:S.key,sonuclar:S.res},null,1);
 $('cp').onclick=async()=>{const o=$('out');if(!o.value)o.value=csv();try{await navigator.clipboard.writeText(o.value)}catch(e){o.select();try{document.execCommand('copy')}catch(_){}}};
 $('clr').onclick=()=>{if($('clr').dataset.s){S.res=[];save();rres();$('clr').textContent='Tümünü sil';delete $('clr').dataset.s}else{$('clr').dataset.s=1;$('clr').textContent='Emin misiniz? Tekrar dokunun'}};
 $('csvg').onclick=async()=>{try{await navigator.clipboard.writeText(SVGT)}catch(e){}};
 (()=>{const f=$('ff'),r=Math.random;for(let k=0;k<22;k++){const i=document.createElement('i'),z=i.style;if(k%4==0)i.className='b';z.left=r()*100+'%';z.top=r()*100+'%';z.setProperty('--x',(r()*120-60)+'px');z.setProperty('--y',(r()*120-60)+'px');z.setProperty('--d',(7+r()*8)+'s');z.setProperty('--b',(3+r()*4)+'s');z.animationDelay=(-r()*10)+'s';f.appendChild(i)}})();
-rc();
+const fd=t=>new Date(t||0).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short'});
+let MM=null,showArch=false;const IGN={};
+function ra(){$('act').innerHTML=`${S.arch?'Görüntülenen (arşiv)':'Aktif sınav'}: <b>${esc(S.name)}</b> · ${S.res.length} kâğıt okundu`}
+function act(id,t,keep){S=DB.exams.find(e=>e.id==id);if(!keep)S.arch=false;DB.active=id;save();qrC=null;cur=null;paused=false;$('rv').innerHTML='';$('mm').innerHTML='';rc();if(t=='frm')rf();tab(t)}
+function rex(){const L=DB.exams.filter(e=>showArch?e.arch:!e.arch);
+$('el').innerHTML=L.map(e=>{const st=e.arch?'Arşivde':e.id==S.id?'Aktif':e.res.length?'Okuma sürüyor':e.formed?'Form hazır':'Taslak';const nq=e.courses.reduce((a,c)=>a+c.q,0);
+return`<div class='ex${e.id==S.id?' act':''}'><div><b>${esc(e.name)}</b><span class=bd>${st}</span></div><div class=mu>${new Date(e.date).toLocaleDateString('tr-TR')} · ${e.courses.map(c=>esc(c.n)+' '+c.q+'/'+c.o+'ş').join(' · ')} · toplam ${nq} soru · ${e.idCols} haneli no</div><div class=mu>${e.res.length} kâğıt okundu</div><div class=g>${e.arch?`<button class=pri data-x=rs data-i=${e.id}>Sonuçlar</button><button data-x=ua data-i=${e.id}>Arşivden çıkar</button><button data-x=dl data-i=${e.id}>Sil</button>`:`<button class=pri data-x=op data-i=${e.id}>Aç / Oku</button><button data-x=ed data-i=${e.id}>Düzenle</button><button data-x=fm data-i=${e.id}>Form</button><button data-x=cp data-i=${e.id}>Kopyala</button><button data-x=rs data-i=${e.id}>Sonuçlar</button><button data-x=ar data-i=${e.id}>Arşivle</button><button data-x=dl data-i=${e.id}>Sil</button>`}</div></div>`}).join('')||'<p class=mu>Bu listede sınav yok.</p>';
+$('sa').textContent=showArch?'Aktif sınavlara dön':'Arşivi göster'}
+function cop(id){const o=DB.exams.find(e=>e.id==id);DB.exams.push(mkEx({name:o.name+' (kopya)',idCols:o.idCols,key:o.key,roster:o.roster,courses:JSON.parse(JSON.stringify(o.courses))}));save();rex()}
+function arc(id,v){const e=DB.exams.find(x=>x.id==id);e.arch=v;if(v&&S.id==id){let n=DB.exams.find(x=>!x.arch);if(!n){n=mkEx();DB.exams.push(n)}S=n;DB.active=n.id;rc()}save();rex();ra()}
+function del(id){DB.exams=DB.exams.filter(e=>e.id!=id);if(!DB.exams.length)DB.exams.push(mkEx());if(S.id==id){S=DB.exams.find(e=>!e.arch)||DB.exams[0];DB.active=S.id;rc()}save();rex();ra()}
+function mism(C){paused=true;MM=C;const ex=DB.exams.find(e=>e.id==C.uid);
+$('mm').innerHTML=`<div class=mm><b>⚠ Bu optik form «${esc(ex?ex.name:C.name)}» sınavına ait.</b> Aktif sınav: «${esc(S.name)}». İlgili sınava geçilsin mi?<div class=g><button class=pri data-m=sw>${ex?'İlgili sınava geç':'Sınav olarak içe aktar ve geç'}</button><button data-m=ig>Yine de «${esc(S.name)}» sınavına oku</button><button data-m=cn>Vazgeç</button></div></div>`;stat('Farklı sınava ait form!','var(--wr)')}
+$('nw').onclick=()=>{const e=mkEx({name:'Yeni Sınav '+(DB.exams.length+1)});DB.exams.push(e);act(e.id,'cfg')};
+$('sa').onclick=()=>{showArch=!showArch;rex()};
+$('el').onclick=e=>{const b=e.target,i=b.dataset.i,x=b.dataset.x;if(!x)return;if(x=='op')act(i,'scn');if(x=='ed')act(i,'cfg');if(x=='fm')act(i,'frm');if(x=='cp')cop(i);if(x=='ar')arc(i,true);if(x=='ua')arc(i,false);if(x=='rs')act(i,'res',1);if(x=='dl'){if(b.dataset.s)del(i);else{b.dataset.s=1;b.textContent='Emin misiniz? Sil'}}};
+$('mm').onclick=e=>{const m=e.target.dataset.m;if(!m)return;
+if(m=='sw'){let ex=DB.exams.find(x=>x.id==MM.uid);if(!ex){ex=mkEx({id:MM.uid,name:MM.name,idCols:MM.idCols,courses:MM.courses,formed:true});DB.exams.push(ex)}act(ex.id,'scn');stat('Aktif sınav: '+S.name+' — formu çerçeveye alın');if(!run)analyze(true)}
+if(m=='ig'){IGN[MM.uid]=1;$('mm').innerHTML='';paused=false;stat('Okunuyor…');if(!run)analyze(true)}
+if(m=='cn'){resume();lastT=performance.now()+3000}};
+$('rt').onclick=e=>{const t=e.target;if(t.dataset.e!=null&&t.dataset.e!=='')return editRec(+t.dataset.e);
+if(t.dataset.r!=null&&t.dataset.r!==''){if(t.dataset.s){S.res.splice(+t.dataset.r,1);save();rres();ra()}else{t.dataset.s=1;t.textContent='Emin?'}}};
+rc();rex();ra();
 </script></body></html>

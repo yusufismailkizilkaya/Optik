@@ -36,7 +36,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--bd
 </style></head><body>
 <div id="ff" aria-hidden="true"></div><header><span class="fl"></span><div><h1>Optik Okuyucu</h1><small>ateş böceği · biyolüminesans</small></div></header><div id="act"></div><nav id="nav"><button data-t="exm" class="on">Sınavlar</button><button data-t="cfg">Yapı</button><button data-t="frm">Form</button><button data-t="scn">Oku</button><button data-t="res">Sonuç</button></nav>
 
-<section id="exm" class="on"><div class="g"><button class="pri" id="nw">+ Yeni sınav</button><button id="sa">Arşivi göster</button></div><div id="el"></div></section>
+<section id="exm" class="on"><div class="g"><button class="pri" id="nw">+ Yeni sınav</button><button id="sa">Arşivi göster</button></div><div id="dq"></div><div id="el"></div></section>
 <section id="cfg">
 <div id="cw" class="warn"></div><label>Sınav adı</label><input id="nm">
 <label>Öğrenci numarası sütun sayısı (1–12)</label><input id="ic" type="number" min="1" max="12">
@@ -220,12 +220,15 @@ return`<div class='ex${e.id==S.id?' act':''}'><div><b>${esc(e.name)}</b><span cl
 $('sa').textContent=showArch?'Aktif sınavlara dön':'Arşivi göster'}
 function cop(id){const o=DB.exams.find(e=>e.id==id);DB.exams.push(mkEx({name:o.name+' (kopya)',idCols:o.idCols,key:o.key,roster:o.roster,courses:JSON.parse(JSON.stringify(o.courses))}));save();rex()}
 function arc(id,v){const e=DB.exams.find(x=>x.id==id);e.arch=v;if(v&&S.id==id){let n=DB.exams.find(x=>!x.arch);if(!n){n=mkEx();DB.exams.push(n)}S=n;DB.active=n.id;rc()}save();rex();ra()}
+let DQ=null;
+function askDel(id){const e=DB.exams.find(x=>x.id==id);if(!e)return;DQ=id;$('dq').innerHTML=`<div class=mm><b>«${esc(e.name)}» sınavı silinsin mi?</b> ${e.res.length} okunmuş kâğıt da silinir, geri alınamaz.<div class=g><button class=pri data-q=y>Evet, sil</button><button data-q=n>Vazgeç</button></div></div>`;$('dq').scrollIntoView({behavior:'smooth',block:'center'})}
+$('dq').onclick=e=>{const q=e.target.dataset.q;if(!q)return;const id=DQ;DQ=null;$('dq').innerHTML='';if(q=='y'&&id)del(id)};
 function del(id){DB.exams=DB.exams.filter(e=>e.id!=id);if(!DB.exams.length)DB.exams.push(mkEx());if(S.id==id){S=DB.exams.find(e=>!e.arch)||DB.exams[0];DB.active=S.id;rc()}save();rex();ra()}
 function mism(C){paused=true;MM=C;const ex=DB.exams.find(e=>e.id==C.uid);
 $('mm').innerHTML=`<div class=mm><b>⚠ Bu optik form «${esc(ex?ex.name:C.name)}» sınavına ait.</b> Aktif sınav: «${esc(S.name)}». İlgili sınava geçilsin mi?<div class=g><button class=pri data-m=sw>${ex?'İlgili sınava geç':'Sınav olarak içe aktar ve geç'}</button><button data-m=ig>Yine de «${esc(S.name)}» sınavına oku</button><button data-m=cn>Vazgeç</button></div></div>`;stat('Farklı sınava ait form!','var(--wr)')}
 $('nw').onclick=()=>{const e=mkEx({name:'Yeni Sınav '+(DB.exams.length+1)});DB.exams.push(e);act(e.id,'cfg')};
 $('sa').onclick=()=>{showArch=!showArch;rex()};
-$('el').onclick=e=>{const b=e.target,i=b.dataset.i,x=b.dataset.x;if(!x)return;if(x=='op')act(i,'scn');if(x=='ed')act(i,'cfg');if(x=='fm')act(i,'frm');if(x=='cp')cop(i);if(x=='ar')arc(i,true);if(x=='ua')arc(i,false);if(x=='rs')act(i,'res',1);if(x=='dl'){if(b.dataset.s)del(i);else{b.dataset.s=1;b.textContent='Emin misiniz? Sil'}}};
+$('el').onclick=e=>{const b=e.target,i=b.dataset.i,x=b.dataset.x;if(!x)return;if(x=='op')act(i,'scn');if(x=='ed')act(i,'cfg');if(x=='fm')act(i,'frm');if(x=='cp')cop(i);if(x=='ar')arc(i,true);if(x=='ua')arc(i,false);if(x=='rs')act(i,'res',1);if(x=='dl')askDel(i)};
 $('mm').onclick=e=>{const m=e.target.dataset.m;if(!m)return;
 if(m=='sw'){let ex=DB.exams.find(x=>x.id==MM.uid);if(!ex){ex=mkEx({id:MM.uid,name:MM.name,idCols:MM.idCols,courses:MM.courses,formed:true});DB.exams.push(ex)}act(ex.id,'scn');stat('Aktif sınav: '+S.name+' — formu çerçeveye alın');if(!run)analyze(true)}
 if(m=='ig'){IGN[MM.uid]=1;$('mm').innerHTML='';paused=false;stat('Okunuyor…');if(!run)analyze(true)}

@@ -50,7 +50,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--bd
 <section id="frm"><p class="mu"><b>Yazdırma:</b> aşağıdaki A4 form görselini (300 dpi) basılı tutup (bilgisayarda sağ tıklayıp) kaydedin; sonra yazdırın. Yazıcıda <b>ölçek %100 / gerçek boyut</b> seçin, “sayfaya sığdır” kapalı olsun. Siyah kareler ve QR kod kesilmemeli.</p><div class="g"><button id="csvg">SVG kodunu kopyala</button><button onclick="try{window.print()}catch(e){}">Yazdır</button></div><div id="wn" class="warn"></div><img id="png" alt="Optik form" style="display:none;width:100%;border:1px solid var(--bd);margin-top:10px;background:#fff"><div id="sheet"></div></section>
 
 <section id="scn">
-<div id="mm"></div><div class="cvw"><canvas id="cv" width="960" height="720"></canvas><video id="vid" playsinline muted style="display:none"></video></div>
+<div id="mm"></div><div class="cvw"><canvas id="cv" width="960" height="720"></canvas><video id="vid" playsinline muted autoplay style="position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video></div>
 <div id="st">Kamerayı başlatın veya görüntü yükleyin.</div>
 <div class="g"><button class="pri" id="go">📷 Kamerayı aç</button><label style="margin:0"><button onclick="this.nextElementSibling.click()">🖼 Görüntü yükle</button><input type="file" id="fi" accept="image/*" style="display:none"></label></div>
 <div id="rv"></div>
@@ -187,10 +187,13 @@ function editRec(i){const r=S.res[i];const ids=[...r.no].map(ch=>/[0-9]/.test(ch
 const ans=S.courses.map((co,k)=>{const s=(r.ders[k]||{cevap:''}).cevap;return Array.from({length:co.q},(_,j)=>{const ch=s[j];return[ch&&ch!='-'&&ch!='*'?L5.indexOf(ch):ch=='*'?-2:-1,0]})});
 cur={C:S,ids,ans,img:null,ei:i,q:null,it:[],sc:1};paused=true;qrC=null;cx.fillStyle='#000';cx.fillRect(0,0,cv.width,cv.height);stat('Kayıt düzenleniyor: '+r.no,'var(--gl)');tab('scn');rv()}
 /* ---------- kamera ---------- */
-async function cam(){try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920}}});V.srcObject=stream;await V.play();run=true;paused=false;stat('Formu çerçeveye alın');requestAnimationFrame(loop)}
+async function cam(){try{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920}}})}catch(e1){stream=await navigator.mediaDevices.getUserMedia({video:true})}
+V.muted=true;V.setAttribute('playsinline','');V.srcObject=stream;try{await V.play()}catch(e2){}
+run=true;paused=false;stat('Kamera açılıyor…');requestAnimationFrame(loop);
+setTimeout(()=>{if(run&&!V.videoWidth)stat('Kamera görüntüsü gelmiyor. Sayfayı yenileyip tekrar deneyin veya "Görüntü yükle" kullanın.','var(--wr)')},4000)}
 catch(e){stat('Kamera açılamadı ('+e.name+'). "Görüntü yükle" ile fotoğraftan okuyabilirsiniz.','var(--wr)')}}
 function stopCam(){run=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;V.srcObject=null}}
-function loop(t){if(!run)return;if(V.videoWidth){const w=960,h=Math.round(w*V.videoHeight/V.videoWidth);if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}
+function loop(t){if(!run)return;if(V.videoWidth){if($('st').textContent=='Kamera açılıyor…')stat('Formu çerçeveye alın');const w=960,h=Math.round(w*V.videoHeight/V.videoWidth);if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}
 if(!paused){cx.drawImage(V,0,0,w,h);if(t-lastT>220){lastT=t;analyze(false)}
 if(lock&&!paused){cx.strokeStyle=stab>=3?'#2ecc71':'#f1c40f';cx.lineWidth=5;cx.beginPath();[0,1,3,2,0].forEach((k,i)=>i?cx.lineTo(...lock[k]):cx.moveTo(...lock[k]));cx.stroke()}}}
 requestAnimationFrame(loop)}

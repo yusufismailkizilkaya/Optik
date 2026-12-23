@@ -24,7 +24,7 @@ input,textarea{width:100%;box-sizing:border-box;padding:9px;border:1px solid var
 .row button{padding:0}button{font:inherit;border:1px solid var(--bd);background:var(--bg);color:var(--fg);border-radius:8px;padding:9px 12px}
 .pri{background:var(--ac);color:#02140d;border-color:var(--ac);font-weight:700;box-shadow:0 0 12px rgba(46,230,166,.4)}
 #sheet{background:#fff;color:#000;border:1px solid var(--bd);margin-top:10px;overflow-x:auto}#sheet svg{width:100%;height:auto;display:block}
-.cvw{position:relative}#cv{width:100%;border-radius:10px;background:#000;display:block}
+.cvw{position:relative;background:#000;border-radius:10px;overflow:hidden;min-height:180px}#vid{display:none;width:100%;height:auto;background:#000}#cv{width:100%;display:block;position:relative;left:0;top:0;z-index:1;background:transparent}
 #st{margin:8px 0;padding:9px;border-radius:8px;background:var(--bg);font-weight:600;border-left:3px solid var(--gl)}
 .g{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0}.qn{font-size:11px;color:var(--mu);width:20px;text-align:right}
 .c{width:32px;height:32px;padding:0;font-weight:700}.c.s1{background:var(--am);color:#000}.c.s2{background:var(--wr);color:#fff}.c.s3{opacity:.55}
@@ -50,7 +50,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--bd
 <section id="frm"><p class="mu"><b>Yazdırma:</b> aşağıdaki A4 form görselini (300 dpi) basılı tutup (bilgisayarda sağ tıklayıp) kaydedin; sonra yazdırın. Yazıcıda <b>ölçek %100 / gerçek boyut</b> seçin, “sayfaya sığdır” kapalı olsun. Siyah kareler ve QR kod kesilmemeli.</p><div class="g"><button id="csvg">SVG kodunu kopyala</button><button onclick="try{window.print()}catch(e){}">Yazdır</button></div><div id="wn" class="warn"></div><img id="png" alt="Optik form" style="display:none;width:100%;border:1px solid var(--bd);margin-top:10px;background:#fff"><div id="sheet"></div></section>
 
 <section id="scn">
-<div id="mm"></div><div class="cvw"><canvas id="cv" width="960" height="720"></canvas><video id="vid" playsinline muted autoplay style="position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video></div>
+<div id="mm"></div><div class="cvw"><canvas id="cv" width="960" height="720"></canvas><video id="vid" playsinline muted autoplay></video></div>
 <div id="st">Kamerayı başlatın veya görüntü yükleyin.</div>
 <div class="g"><button class="pri" id="go">📷 Kamerayı aç</button><label style="margin:0"><button onclick="this.nextElementSibling.click()">🖼 Görüntü yükle</button><input type="file" id="fi" accept="image/*" style="display:none"></label></div>
 <div id="rv"></div>
@@ -117,6 +117,8 @@ let SVGT='';
 function png(s){const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=2480;c.height=3508;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);try{$('png').src=c.toDataURL('image/png');$('png').style.display='block'}catch(e){}};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s)}
 /* ---------- görüntü işleme ---------- */
 const V=$('vid'),cv=$('cv'),cx=cv.getContext('2d',{willReadFrequently:true});
+const ac=document.createElement('canvas'),ax=ac.getContext('2d',{willReadFrequently:true});ac.width=960;ac.height=720;let qloc=null,qtick=0;
+function vmode(c){V.style.display=c?'block':'none';cv.style.position=c?'absolute':'relative';cv.style.height=c?'100%':'auto'}
 let run=false,paused=false,stream,lock=null,prev=null,stab=0,qrC=null,qt=0,lastT=0,cur=null;
 const stat=(t,c)=>{$('st').textContent=t;$('st').style.color=c||''};
 function hom(F,P){const R=[];F.forEach(([X,Y],i)=>{const[x,y]=P[i];R.push([X,Y,1,0,0,0,-x*X,-x*Y,x],[0,0,0,X,Y,1,-y*X,-y*Y,y])});const A=Array.from({length:8},(_,i)=>Array.from({length:9},(_,j)=>R.reduce((s,r)=>s+r[i]*r[j],0)));
@@ -139,10 +141,11 @@ const pk=f=>K.reduce((b,c)=>f(c)>f(b)?c:b),tl=pk(c=>-(c.x+c.y)),br=pk(c=>c.x+c.y
 if(new Set([tl,tr,bl,br]).size<4)return null;const q=[tl,tr,bl,br].map(c=>[c.x,c.y]);
 const t=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]),l=Math.hypot(q[2][0]-q[0][0],q[2][1]-q[0][1]),r=t/l;
 return r>.45&&r<.95?{q,K}:null}
-function analyze(once){const w=cv.width,h=cv.height,img=cx.getImageData(0,0,w,h),d=img.data,g=new Uint8Array(w*h);
+function analyze(once){const w=ac.width,h=ac.height,img=ax.getImageData(0,0,w,h),d=img.data,g=new Uint8Array(w*h);
 for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
+if(!qrC&&(once||(qtick++&1)==0)){try{const r=jsQR(d,w,h);if(r&&r.data.indexOf('OMR1|')==0){qrC=parse(r.data);qloc=r.location;if(qrC.uid!==S.id&&!IGN[qrC.uid]){lock=null;return mism(qrC)}}}catch(e){qrC=null}}
 const f=find(g,w,h),q=f&&f.q;lock=q;
-if(!q){stab=0;prev=null;stat('Form aranıyor… dört köşe karesi görünsün','');return}
+if(!q){stab=0;prev=null;stat(qrC?'QR okundu: «'+qrC.name+'» — dört köşe karesi görünsün':'Form aranıyor… QR ve dört köşe karesi görünsün','');return}
 if(prev&&q.every((p,i)=>Math.hypot(p[0]-prev[i][0],p[1]-prev[i][1])<7))stab++;else stab=0;prev=q;
 if(!once&&stab<3){stat('Kilitleniyor… sabit tutun','var(--am)');return}
 readForm(img,g,w,h,q,once,f.K)}
@@ -175,7 +178,7 @@ C.courses.forEach((co,i)=>{s+=`<p><b>${esc(co.n)}</b></p><div class=g>`+ans[i].m
 $('rv').innerHTML=s+`<p class=mu>🟡 işaretlenen · turuncu halka: silik veya çoklu işaret (en koyu seçildi) · kırmızı halka: iki şık neredeyse eşit, kontrol edin · düzeltmek için hücreye dokunun</p><div class=g><button class=pri id=ok>${cur.ei!=null?'✓ Kaydet':'✓ Onayla ve sıradaki'}</button><button id=rt2>${cur.ei!=null?'İptal':'↺ Tekrar dene'}</button></div>`;paint()}
 $('rv').onclick=e=>{const t=e.target;if(t.dataset.d){if(t.dataset.d=='cn'){rv();return}return ok(t.dataset.d)}if(t.id=='ok')return ok();if(t.id=='rt2')return resume();if(!t.dataset.o)return;
 const i=+t.dataset.i,j=+t.dataset.j,o=+t.dataset.o,x=i<0?cur.ids[j]:cur.ans[i][j];x[0]=x[0]+1>=o?-1:x[0]+1;x[1]=0;rv()};
-function resume(){cur=null;qrC=null;stab=0;prev=null;paused=false;$('rv').innerHTML='';$('mm').innerHTML='';if(!run&&!V.srcObject)stat('Görüntü yükleyin veya kamerayı açın.');else stat('Sıradaki formu çerçeveye alın')}
+function resume(){cur=null;qrC=null;qloc=null;stab=0;prev=null;paused=false;$('rv').innerHTML='';$('mm').innerHTML='';if(!run&&!V.srcObject)stat('Görüntü yükleyin veya kamerayı açın.');else stat('Sıradaki formu çerçeveye alın')}
 function rec(){const{C,ids,ans}=cur;return{no:idStr(ids),ad:who(ids)[1]||'',t:Date.now(),ders:C.courses.map((c,i)=>({ad:c.n,cevap:ans[i].map(x=>x[0]>=0?L5[x[0]]:x[0]==-2?'*':'-').join('')}))}}
 function fin(ed){save();ra();resume();if(ed)tab('res')}
 function ok(mode){const r=rec();
@@ -185,20 +188,23 @@ if(i>=0&&!mode){$('rv').insertAdjacentHTML('afterbegin',`<div class=mm><b>⚠ ${
 if(i>=0&&mode=='ow')S.res[i]=r;else S.res.push(r);fin()}
 function editRec(i){const r=S.res[i];const ids=[...r.no].map(ch=>/[0-9]/.test(ch)?[+ch,0]:ch=='*'?[-2,0]:[-1,0]);
 const ans=S.courses.map((co,k)=>{const s=(r.ders[k]||{cevap:''}).cevap;return Array.from({length:co.q},(_,j)=>{const ch=s[j];return[ch&&ch!='-'&&ch!='*'?L5.indexOf(ch):ch=='*'?-2:-1,0]})});
-cur={C:S,ids,ans,img:null,ei:i,q:null,it:[],sc:1};paused=true;qrC=null;cx.fillStyle='#000';cx.fillRect(0,0,cv.width,cv.height);stat('Kayıt düzenleniyor: '+r.no,'var(--gl)');tab('scn');rv()}
+cur={C:S,ids,ans,img:null,ei:i,q:null,it:[],sc:1};paused=true;qrC=null;vmode(false);cx.fillStyle='#000';cx.fillRect(0,0,cv.width,cv.height);stat('Kayıt düzenleniyor: '+r.no,'var(--gl)');tab('scn');rv()}
 /* ---------- kamera ---------- */
 async function cam(){try{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920}}})}catch(e1){stream=await navigator.mediaDevices.getUserMedia({video:true})}
-V.muted=true;V.setAttribute('playsinline','');V.srcObject=stream;try{await V.play()}catch(e2){}
+vmode(true);V.muted=true;V.setAttribute('playsinline','');V.srcObject=stream;try{await V.play()}catch(e2){}
 run=true;paused=false;stat('Kamera açılıyor…');requestAnimationFrame(loop);
 setTimeout(()=>{if(run&&!V.videoWidth)stat('Kamera görüntüsü gelmiyor. Sayfayı yenileyip tekrar deneyin veya "Görüntü yükle" kullanın.','var(--wr)')},4000)}
 catch(e){stat('Kamera açılamadı ('+e.name+'). "Görüntü yükle" ile fotoğraftan okuyabilirsiniz.','var(--wr)')}}
-function stopCam(){run=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;V.srcObject=null}}
-function loop(t){if(!run)return;if(V.videoWidth){if($('st').textContent=='Kamera açılıyor…')stat('Formu çerçeveye alın');const w=960,h=Math.round(w*V.videoHeight/V.videoWidth);if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}
-if(!paused){cx.drawImage(V,0,0,w,h);if(t-lastT>220){lastT=t;analyze(false)}
-if(lock&&!paused){cx.strokeStyle=stab>=3?'#2ecc71':'#f1c40f';cx.lineWidth=5;cx.beginPath();[0,1,3,2,0].forEach((k,i)=>i?cx.lineTo(...lock[k]):cx.moveTo(...lock[k]));cx.stroke()}}}
+function stopCam(){run=false;vmode(false);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;V.srcObject=null}}
+function ovl(w,h){if(!lock){const gh=h*.92,gw=gh*.707;cx.setLineDash([14,10]);cx.strokeStyle='rgba(200,255,77,.55)';cx.lineWidth=3;cx.strokeRect((w-gw)/2,h*.04,gw,gh);cx.setLineDash([])}
+if(qrC&&qloc){cx.strokeStyle='#1fd6e0';cx.lineWidth=4;cx.beginPath();['topLeftCorner','topRightCorner','bottomRightCorner','bottomLeftCorner','topLeftCorner'].forEach((k,i)=>i?cx.lineTo(qloc[k].x,qloc[k].y):cx.moveTo(qloc[k].x,qloc[k].y));cx.stroke()}
+if(lock){cx.strokeStyle=stab>=3?'#2ecc71':'#f1c40f';cx.lineWidth=5;cx.beginPath();[0,1,3,2,0].forEach((k,i)=>i?cx.lineTo(...lock[k]):cx.moveTo(...lock[k]));cx.stroke()}}
+function loop(t){if(!run)return;try{if(V.videoWidth){if($('st').textContent=='Kamera açılıyor…')stat('Formu çerçeveye alın ('+V.videoWidth+'×'+V.videoHeight+')');const w=960,h=Math.round(w*V.videoHeight/V.videoWidth);if(ac.width!=w||ac.height!=h){ac.width=w;ac.height=h}
+if(!paused){if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}if(t-lastT>220){ax.drawImage(V,0,0,w,h);lastT=t;analyze(false)}
+if(!paused){cx.clearRect(0,0,w,h);ovl(w,h)}}}}catch(e){stat('Hata: '+e.message,'var(--wr)')}
 requestAnimationFrame(loop)}
 $('go').onclick=()=>{if(S.arch)return stat('Arşivdeki sınava okuma yapılamaz — önce arşivden çıkarın.','var(--wr)');cam()};
-$('fi').onchange=e=>{const f=e.target.files[0];if(!f)return;if(S.arch){stat('Arşivdeki sınava okuma yapılamaz — önce arşivden çıkarın.','var(--wr)');e.target.value='';return}stopCam();const im=new Image();im.onload=()=>{const w=960,h=Math.round(w*im.height/im.width);cv.width=w;cv.height=h;cx.drawImage(im,0,0,w,h);paused=false;qrC=null;analyze(true);
+$('fi').onchange=e=>{const f=e.target.files[0];if(!f)return;if(S.arch){stat('Arşivdeki sınava okuma yapılamaz — önce arşivden çıkarın.','var(--wr)');e.target.value='';return}stopCam();const im=new Image();im.onload=()=>{const w=960,h=Math.round(w*im.height/im.width);ac.width=cv.width=w;ac.height=cv.height=h;ax.drawImage(im,0,0,w,h);cx.drawImage(ac,0,0);vmode(false);paused=false;qrC=null;analyze(true);
 if(!lock)stat('Dört köşe karesi bulunamadı — formu tam ve düz çekin','var(--wr)');if(lock){cx.strokeStyle='#2ecc71';cx.lineWidth=5;cx.beginPath();[0,1,3,2,0].forEach((k,i)=>i?cx.lineTo(...lock[k]):cx.moveTo(...lock[k]));cx.stroke()}URL.revokeObjectURL(im.src)};im.src=URL.createObjectURL(f);e.target.value=''};
 /* ---------- sonuçlar ---------- */
 function score(r){const k=S.key.toUpperCase().replace(/[^A-F]/g,'');if(!k)return'';let d=0,y=0,b=0,i=0;r.ders.forEach(c=>[...c.cevap].forEach(a=>{const t=k[i++];if(!t)return;if(a=='-')b++;else if(a==t)d++;else y++}));return[d,y,b]}
@@ -224,7 +230,7 @@ let DQ=null;
 function askDel(id){const e=DB.exams.find(x=>x.id==id);if(!e)return;DQ=id;$('dq').innerHTML=`<div class=mm><b>«${esc(e.name)}» sınavı silinsin mi?</b> ${e.res.length} okunmuş kâğıt da silinir, geri alınamaz.<div class=g><button class=pri data-q=y>Evet, sil</button><button data-q=n>Vazgeç</button></div></div>`;$('dq').scrollIntoView({behavior:'smooth',block:'center'})}
 $('dq').onclick=e=>{const q=e.target.dataset.q;if(!q)return;const id=DQ;DQ=null;$('dq').innerHTML='';if(q=='y'&&id)del(id)};
 function del(id){DB.exams=DB.exams.filter(e=>e.id!=id);if(!DB.exams.length)DB.exams.push(mkEx());if(S.id==id){S=DB.exams.find(e=>!e.arch)||DB.exams[0];DB.active=S.id;rc()}save();rex();ra()}
-function mism(C){paused=true;MM=C;const ex=DB.exams.find(e=>e.id==C.uid);
+function mism(C){paused=true;MM=C;cx.drawImage(ac,0,0);const ex=DB.exams.find(e=>e.id==C.uid);
 $('mm').innerHTML=`<div class=mm><b>⚠ Bu optik form «${esc(ex?ex.name:C.name)}» sınavına ait.</b> Aktif sınav: «${esc(S.name)}». İlgili sınava geçilsin mi?<div class=g><button class=pri data-m=sw>${ex?'İlgili sınava geç':'Sınav olarak içe aktar ve geç'}</button><button data-m=ig>Yine de «${esc(S.name)}» sınavına oku</button><button data-m=cn>Vazgeç</button></div></div>`;stat('Farklı sınava ait form!','var(--wr)')}
 $('nw').onclick=()=>{const e=mkEx({name:'Yeni Sınav '+(DB.exams.length+1)});DB.exams.push(e);act(e.id,'cfg')};
 $('sa').onclick=()=>{showArch=!showArch;rex()};
@@ -235,5 +241,5 @@ if(m=='ig'){IGN[MM.uid]=1;$('mm').innerHTML='';paused=false;stat('Okunuyor…');
 if(m=='cn'){resume();lastT=performance.now()+3000}};
 $('rt').onclick=e=>{const t=e.target;if(t.dataset.e!=null&&t.dataset.e!=='')return editRec(+t.dataset.e);
 if(t.dataset.r!=null&&t.dataset.r!==''){if(t.dataset.s){S.res.splice(+t.dataset.r,1);save();rres();ra()}else{t.dataset.s=1;t.textContent='Emin?'}}};
-rc();rex();ra();
+vmode(false);rc();rex();ra();
 </script></body></html>

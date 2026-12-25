@@ -31,6 +31,7 @@ input,textarea{width:100%;box-sizing:border-box;padding:9px;border:1px solid var
 table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--bd);padding:6px;text-align:left;font-size:13px}
 .mu{color:var(--mu);font-size:13px}.warn{color:var(--wr);font-weight:600}
 .ex{border:1px solid var(--bd);border-radius:12px;padding:12px;margin:8px 0;background:rgba(5,13,20,.6)}.ex.act{border-color:var(--gl);box-shadow:0 0 16px rgba(200,255,77,.25)}.bd{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--ac);color:var(--ac);margin-left:6px}.ex.act .bd{border-color:var(--gl);color:var(--gl)}.mm{border:1px solid var(--am);border-radius:10px;padding:10px;margin:8px 0;background:rgba(255,210,63,.08)}#act{position:relative;z-index:1;font-size:13px;color:var(--mu);margin:0 0 8px}#act b{color:var(--gl)}#rt{overflow-x:auto}
+.btn{display:inline-block;margin:0;font:inherit;font-size:15px;border:1px solid var(--ac);border-radius:8px;padding:9px 12px;color:#02140d;background:var(--ac);font-weight:700;cursor:pointer}
 @page{size:A4;margin:0}
 @media print{body *{visibility:hidden}#sheet,#sheet *{visibility:visible}#sheet{position:absolute;left:0;top:0;width:210mm;border:0;margin:0}}
 </style></head><body>
@@ -51,8 +52,8 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--bd
 
 <section id="scn">
 <div id="mm"></div><div class="cvw"><canvas id="cv" width="960" height="720"></canvas><video id="vid" playsinline muted autoplay></video></div>
-<div id="st">Kamerayı başlatın veya görüntü yükleyin.</div>
-<div class="g"><button class="pri" id="go">📷 Kamerayı aç</button><label style="margin:0"><button onclick="this.nextElementSibling.click()">🖼 Görüntü yükle</button><input type="file" id="fi" accept="image/*" style="display:none"></label></div>
+<div id="st">Kamerayı başlatın veya görüntü yükleyin.</div><div id="dg" class="mu" style="font-size:11px;word-break:break-all"></div>
+<div class="g"><button class="pri" id="go">📷 Canlı kamera</button><label class="btn">📸 Fotoğraf çek ve oku<input type="file" id="fc" accept="image/*" capture="environment" style="display:none"></label><label style="margin:0"><button onclick="this.nextElementSibling.click()">🖼 Görüntü yükle</button><input type="file" id="fi" accept="image/*" style="display:none"></label></div>
 <div id="rv"></div>
 </section>
 
@@ -241,5 +242,28 @@ if(m=='ig'){IGN[MM.uid]=1;$('mm').innerHTML='';paused=false;stat('Okunuyor…');
 if(m=='cn'){resume();lastT=performance.now()+3000}};
 $('rt').onclick=e=>{const t=e.target;if(t.dataset.e!=null&&t.dataset.e!=='')return editRec(+t.dataset.e);
 if(t.dataset.r!=null&&t.dataset.r!==''){if(t.dataset.s){S.res.splice(+t.dataset.r,1);save();rres();ra()}else{t.dataset.s=1;t.textContent='Emin?'}}};
+let dgT=null,gotF=0,cmode='v',ic=null,grabbing=false;
+async function cam(){stopCam();$('dg').textContent='';stat('Kamera izni isteniyor…','var(--am)');
+if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){stat('Bu ortam canlı kamerayı desteklemiyor. "📸 Fotoğraf çek ve oku" düğmesini kullanın.','var(--wr)');return}
+const tries=[{video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false},{video:{facingMode:'environment'},audio:false},{video:true,audio:false}];let err;
+for(const c of tries){try{stream=await navigator.mediaDevices.getUserMedia(c);break}catch(e){err=e;if(e.name=='NotAllowedError'||e.name=='SecurityError')break}}
+if(!stream){stat('Kamera açılamadı ('+(err&&err.name)+'). Bu sayfada kamera izni engelli olabilir: sayfayı tarayıcıda doğrudan açın veya "📸 Fotoğraf çek ve oku" kullanın.','var(--wr)');return}
+const tr=stream.getVideoTracks()[0];cmode='v';vmode(true);V.muted=true;V.setAttribute('playsinline','');V.srcObject=stream;try{await V.play()}catch(e){}
+run=true;paused=false;gotF=0;lastT=0;stat('Kamera açıldı, görüntü bekleniyor…','var(--am)');requestAnimationFrame(loop);
+dgT=setInterval(()=>{$('dg').textContent='Kamera: '+(tr.label||'?')+' · '+V.videoWidth+'×'+V.videoHeight+' · hazır='+V.readyState+' · t='+V.currentTime.toFixed(1)+' · mod='+cmode+' · iz='+(tr.muted?'sessiz':'canlı')},1000);
+setTimeout(wd,2500)}
+async function wd(){if(!run||cmode!='v')return;if(V.videoWidth>0&&V.currentTime>0)return;
+if(window.ImageCapture&&stream){try{ic=new ImageCapture(stream.getVideoTracks()[0]);await ic.grabFrame();cmode='i';vmode(false);stat('Alternatif kamera modu (kare yakalama) açıldı','var(--am)');grabLoop();return}catch(e){ic=null}}
+stat('Kamera görüntüsü gelmiyor. "📸 Fotoğraf çek ve oku" düğmesini kullanın.','var(--wr)')}
+async function grabLoop(){if(!run||cmode!='i')return;if(!paused&&!grabbing){grabbing=true;try{const b=await ic.grabFrame(),w=960,h=Math.round(w*b.height/b.width);if(ac.width!=w||ac.height!=h){ac.width=w;ac.height=h}if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}ax.drawImage(b,0,0,w,h);cx.drawImage(ac,0,0);analyze(false);if(!paused)ovl(w,h)}catch(e){}grabbing=false}setTimeout(grabLoop,200)}
+function stopCam(){run=false;clearInterval(dgT);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}V.srcObject=null;ic=null;vmode(false);$('dg').textContent=''}
+function loop(t){if(!run)return;if(cmode=='v'){try{if(V.videoWidth&&V.readyState>=2){const w=960,h=Math.round(w*V.videoHeight/V.videoWidth);
+if(ac.width!=w||ac.height!=h){ac.width=w;ac.height=h}
+if(!paused){if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}
+if(!gotF){gotF=1;stat('Formu çerçeveye alın ('+V.videoWidth+'×'+V.videoHeight+')')}
+if(t-lastT>220){ax.drawImage(V,0,0,w,h);lastT=t;analyze(false)}
+if(!paused){cx.clearRect(0,0,w,h);ovl(w,h)}}}}catch(e){stat('Hata: '+e.message,'var(--wr)')}}
+requestAnimationFrame(loop)}
+$('fc').onchange=$('fi').onchange;
 vmode(false);rc();rex();ra();
 </script></body></html>

@@ -503,8 +503,208 @@ function editRec(i) {
   rv();
 }
 
-/* ---------- kamera ---------- */
+/* ---------- kamera + log ekranı ---------- */
 let dgT = null, wdT = null, glT = null, gotF = 0, cmode = 'v', ic = null, grabbing = false;
+
+const DBG = (() => {
+  const buf = [];
+  let box = null, pre = null, open = true, gen = 0, lastLoopErr = 0;
+
+  const ts = () => {
+    const d = new Date();
+    return d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+  };
+
+  const renderLine = (entry) => {
+    if (!pre) return;
+    const row = document.createElement('div');
+    row.style.cssText = 'border-bottom:1px solid #1e2d33;padding:2px 0;word-break:break-word;color:' +
+      (entry.lv === 'err' ? '#ff6b6b' : entry.lv === 'warn' ? '#ffd166' : entry.lv === 'ok' ? '#6ef7a7' : '#d6e4ea');
+    row.textContent = `[${entry.t}] ${entry.m}`;
+    pre.appendChild(row);
+    while (pre.childNodes.length > 250) pre.removeChild(pre.firstChild);
+    pre.scrollTop = pre.scrollHeight;
+  };
+
+  const log = (m, lv = 'info') => {
+    const entry = { t: ts(), m: String(m), lv };
+    buf.push(entry);
+    if (buf.length > 250) buf.shift();
+    renderLine(entry);
+  };
+
+  const textDump = () => buf.map(e => `[${e.t}] ${e.lv.toUpperCase()}: ${e.m}`).join('\n');
+
+  const btn = (label, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.style.cssText = 'background:#163038;color:#e6f4f1;border:1px solid #2e5a66;border-radius:6px;padding:3px 7px;font-size:11px;cursor:pointer;';
+    b.addEventListener('click', fn);
+    return b;
+  };
+
+  const listDevices = async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      log('enumerateDevices desteklenmiyor', 'err');
+      return;
+    }
+    try {
+      const devs = await navigator.mediaDevices.enumerateDevices();
+      const vids = devs.filter(d => d.kind === 'videoinput');
+      log(`Toplam cihaz: ${devs.length}, kamera: ${vids.length}`, vids.length ? 'ok' : 'warn');
+      vids.forEach((d, i) => {
+        log(`  cam[${i}]: label="${d.label || '(etiketsiz/izinsiz)'}" id=${(d.deviceId || '').slice(0, 8)}...`);
+      });
+    } catch (e) {
+      log(`enumerateDevices hata: ${e.name} - ${e.message}`, 'err');
+    }
+  };
+
+  const simpleTest = async () => {
+    log('--- BASİT TEST: getUserMedia({ video: true }) ---', 'warn');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      log('mediaDevices.getUserMedia yok!', 'err');
+      return;
+    }
+    const t0 = performance.now();
+    let expired = false;
+    try {
+      const st = await new Promise((resolve, reject) => {
+        const tm = setTimeout(() => {
+          expired = true;
+          reject(Object.assign(new Error('15sn içinde yanıt gelmedi'), { name: 'TimeoutError' }));
+        }, 15000);
+        navigator.mediaDevices.getUserMedia({ video: true }).then(
+          s => { clearTimeout(tm); if (expired) { s.getTracks().forEach(t => t.stop()); return; } resolve(s); },
+          e => { clearTimeout(tm); reject(e); }
+        );
+      });
+      const dt = Math.round(performance.now() - t0);
+      const tr = st.getVideoTracks()[0];
+      log(`BASİT TEST OK (${dt}ms) label="${tr?.label || '?'}" ready=${tr?.readyState} muted=${tr?.muted}`, 'ok');
+      if (tr?.getSettings) log(`  settings: ${JSON.stringify(tr.getSettings())}`);
+      setTimeout(() => {
+        st.getTracks().forEach(t => t.stop());
+        log('Basit test akışı kapatıldı (kamera serbest).');
+      }, 1000);
+    } catch (e) {
+      const dt = Math.round(performance.now() - t0);
+      log(`BASİT TEST HATA (${dt}ms): ${e.name} - ${e.message}`, 'err');
+    }
+  };
+
+  const mount = () => {
+    if (box) return;
+    box = document.createElement('div');
+    box.style.cssText =
+      'position:fixed;left:6px;right:6px;bottom:6px;z-index:99999;' +
+      'background:rgba(8,14,18,0.95);border:1px solid #2e5a66;border-radius:10px;' +
+      'font:11px/1.35 ui-monospace,Consolas,monospace;color:#d6e4ea;box-shadow:0 4px 20px rgba(0,0,0,.6);';
+
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:5px 6px;border-bottom:1px solid #1e2d33;';
+
+    const title = document.createElement('span');
+    title.textContent = 'LOG';
+    title.style.cssText = 'font-weight:700;color:#8ef7c0;margin-right:auto;';
+
+    const copyBtn = btn('Kopyala', async () => {
+      const txt = textDump();
+      try {
+        await navigator.clipboard.writeText(txt);
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.style.cssText = 'position:fixed;opacity:0;';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (__) {}
+        ta.remove();
+      }
+      copyBtn.textContent = 'Kopyalandı ✓';
+      setTimeout(() => { copyBtn.textContent = 'Kopyala'; }, 1200);
+    });
+
+    const toggleBtn = btn('Küçült', () => {
+      open = !open;
+      pre.style.display = open ? 'block' : 'none';
+      toggleBtn.textContent = open ? 'Küçült' : 'Aç';
+    });
+
+    bar.append(
+      title,
+      btn('Test', simpleTest),
+      btn('Cihazlar', listDevices),
+      copyBtn,
+      btn('Temizle', () => { buf.length = 0; pre.innerHTML = ''; log('Log temizlendi.'); }),
+      toggleBtn
+    );
+
+    pre = document.createElement('div');
+    pre.style.cssText = 'max-height:30vh;overflow:auto;padding:4px 6px;-webkit-overflow-scrolling:touch;';
+    buf.forEach(renderLine);
+
+    box.append(bar, pre);
+    document.body.appendChild(box);
+  };
+
+  window.addEventListener('error', e => {
+    log(`JS HATA: ${e.message} (${e.filename?.split('/').pop() || '?'}:${e.lineno}:${e.colno})`, 'err');
+  });
+  window.addEventListener('unhandledrejection', e => {
+    const r = e.reason;
+    log(`PROMISE HATA: ${r?.name || ''} ${r?.message || r}`, 'err');
+  });
+
+  const envCheck = async () => {
+    log(`URL: ${location.href}`);
+    log(`secure=${window.isSecureContext} iframe=${window.top !== window.self} vis=${document.visibilityState}`);
+    log(`mediaDevices=${!!navigator.mediaDevices} gUM=${!!navigator.mediaDevices?.getUserMedia} ImageCapture=${!!window.ImageCapture}`);
+    log(`DOM: vid=${!!V} cv=${!!cv} st=${!!$('st')} dg=${!!$('dg')} go=${!!$('go')}`);
+    if (V) {
+      const vr = V.getBoundingClientRect();
+      log(`vid attr: muted=${V.muted} playsInline=${V.playsInline} autoplay=${V.autoplay} box=${Math.round(vr.width)}x${Math.round(vr.height)}`);
+    }
+    log(`UA: ${navigator.userAgent}`);
+    if (navigator.permissions?.query) {
+      try {
+        const ps = await navigator.permissions.query({ name: 'camera' });
+        log(`izin(camera): ${ps.state}`, ps.state === 'granted' ? 'ok' : 'warn');
+        ps.onchange = () => log(`izin değişti: ${ps.state}`, 'warn');
+      } catch (e) {
+        log(`permissions.query yok/hata: ${e.name}`, 'warn');
+      }
+    }
+    listDevices();
+  };
+
+  if (document.body) { mount(); envCheck(); }
+  else document.addEventListener('DOMContentLoaded', () => { mount(); envCheck(); });
+
+  return {
+    log,
+    nextGen: () => ++gen,
+    getGen: () => gen,
+    loopErr: (msg) => {
+      const now = performance.now();
+      if (now - lastLoopErr > 3000) { lastLoopErr = now; log('loop hata: ' + msg, 'err'); }
+    }
+  };
+})();
+
+function bindVideoEvents() {
+  if (!V || V.__dbgBound) return;
+  V.__dbgBound = true;
+  ['loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'playing', 'waiting', 'stalled', 'suspend', 'abort', 'emptied', 'ended', 'resize', 'error'].forEach(ev => {
+    V.addEventListener(ev, () => {
+      const extra = ev === 'error'
+        ? ` code=${V.error?.code} msg=${V.error?.message || ''}`
+        : ` ${V.videoWidth}x${V.videoHeight} r=${V.readyState} t=${V.currentTime.toFixed(1)}`;
+      DBG.log(`vid:${ev}${extra}`, ev === 'error' || ev === 'stalled' ? 'err' : ev === 'playing' ? 'ok' : 'info');
+    });
+  });
+}
 
 function ovl(w, h) {
   if (!lock) {
@@ -533,13 +733,26 @@ function ovl(w, h) {
 }
 
 async function cam() {
+  DBG.log('=== cam() tetiklendi ===', 'warn');
   stopCam();
-  $('dg').textContent = '';
+  const myGen = DBG.nextGen();
+  const dg = $('dg');
+  if (dg) dg.textContent = '';
   stat('Kamera izni isteniyor…', 'var(--am)');
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    DBG.log('mediaDevices.getUserMedia desteklenmiyor!', 'err');
     stat('Bu ortam canlı kamerayı desteklemiyor (HTTPS/localhost gerekli). "📸 Fotoğraf çek ve oku" düğmesini kullanın.', 'var(--wr)');
     return;
+  }
+
+  let perm = '?';
+  if (navigator.permissions?.query) {
+    try {
+      const ps = await navigator.permissions.query({ name: 'camera' });
+      perm = ps.state;
+      DBG.log(`cam() öncesi izin: ${perm}`);
+    } catch (_) {}
   }
 
   const tries = [
@@ -549,24 +762,63 @@ async function cam() {
   ];
 
   let err = null;
-  for (const c of tries) {
+  for (let i = 0; i < tries.length; i++) {
+    if (DBG.getGen() !== myGen) { DBG.log('cam() iptal edildi (yeni oturum)', 'warn'); return; }
+    const msLimit = (i === 0 && perm !== 'granted') ? 25000 : 8000;
+    DBG.log(`gUM [${i + 1}/${tries.length}] isteniyor (${msLimit / 1000}sn limit): ${JSON.stringify(tries[i])}`);
+    const t0 = performance.now();
+    let expired = false;
     try {
-      stream = await navigator.mediaDevices.getUserMedia(c);
-      break;
+      const s = await new Promise((resolve, reject) => {
+        const tm = setTimeout(() => {
+          expired = true;
+          reject(Object.assign(new Error(`Deneme ${i + 1} zaman aşımı`), { name: 'TimeoutError' }));
+        }, msLimit);
+        navigator.mediaDevices.getUserMedia(tries[i]).then(
+          st => {
+            clearTimeout(tm);
+            if (expired || DBG.getGen() !== myGen) {
+              DBG.log(`Geç gelen akış kapatıldı (deneme ${i + 1})`, 'warn');
+              st.getTracks().forEach(t => t.stop());
+              resolve(null);
+              return;
+            }
+            resolve(st);
+          },
+          e => { clearTimeout(tm); reject(e); }
+        );
+      });
+      const dt = Math.round(performance.now() - t0);
+      if (s) {
+        stream = s;
+        DBG.log(`gUM [${i + 1}] OK (${dt}ms), tracks=${s.getVideoTracks().length}`, 'ok');
+        break;
+      }
+      if (DBG.getGen() !== myGen) return;
     } catch (e) {
+      const dt = Math.round(performance.now() - t0);
       err = e;
+      DBG.log(`gUM [${i + 1}] HATA (${dt}ms): ${e.name} - ${e.message}`, 'err');
       if (e.name === 'NotAllowedError' || e.name === 'SecurityError') break;
     }
   }
 
   if (!stream || !stream.getVideoTracks().length) {
     const code = err ? err.name : 'NoTrack';
-    stat('Kamera açılamadı (' + code + '). Bu sayfada kamera izni engelli olabilir: sayfayı tarayıcıda doğrudan açın veya "📸 Fotoğraf çek ve oku" kullanın.', 'var(--wr)');
+    DBG.log(`Kamera açılamadı -> ${code}`, 'err');
+    stat('Kamera açılamadı (' + code + '). "📸 Fotoğraf çek ve oku" kullanın.', 'var(--wr)');
     return;
   }
 
   const s = stream;
   const tr = s.getVideoTracks()[0];
+  DBG.log(`Track: label="${tr.label || '?'}" ready=${tr.readyState} muted=${tr.muted} enabled=${tr.enabled}`, 'ok');
+  if (tr.getSettings) DBG.log(`Track settings: ${JSON.stringify(tr.getSettings())}`);
+  tr.addEventListener('mute', () => DBG.log('track:mute', 'warn'));
+  tr.addEventListener('unmute', () => DBG.log('track:unmute', 'ok'));
+  tr.addEventListener('ended', () => DBG.log('track:ended', 'err'));
+
+  bindVideoEvents();
   cmode = 'v';
   vmode(true);
   V.muted = true;
@@ -575,16 +827,23 @@ async function cam() {
   V.setAttribute('playsinline', '');
   V.setAttribute('webkit-playsinline', '');
   V.srcObject = s;
+  const vr = V.getBoundingClientRect();
+  DBG.log(`srcObject atandı; vid görünüm: display=${getComputedStyle(V).display} box=${Math.round(vr.width)}x${Math.round(vr.height)}`);
 
   await new Promise(res => {
-    if (V.readyState >= 1) return res();
-    V.addEventListener('loadedmetadata', res, { once: true });
-    setTimeout(res, 1500);
+    if (V.readyState >= 1) { DBG.log(`metadata zaten hazır (r=${V.readyState})`); return res(); }
+    const tm = setTimeout(() => { DBG.log('loadedmetadata 2.5sn içinde gelmedi', 'warn'); res(); }, 2500);
+    V.addEventListener('loadedmetadata', () => { clearTimeout(tm); res(); }, { once: true });
   });
-  if (stream !== s) return;
+  if (DBG.getGen() !== myGen || stream !== s) return;
 
-  try { await V.play(); } catch (_) {}
-  if (stream !== s) return;
+  try {
+    await V.play();
+    DBG.log(`V.play() OK (paused=${V.paused} r=${V.readyState})`, 'ok');
+  } catch (pe) {
+    DBG.log(`V.play() HATA: ${pe.name} - ${pe.message}`, 'err');
+  }
+  if (DBG.getGen() !== myGen || stream !== s) return;
 
   run = true;
   paused = false;
@@ -595,31 +854,37 @@ async function cam() {
 
   clearInterval(dgT);
   dgT = setInterval(() => {
-    $('dg').textContent =
-      'Kamera: ' + (tr.label || '?') + ' · ' + V.videoWidth + '×' + V.videoHeight +
+    const line = (tr.label || '?') + ' · ' + V.videoWidth + '×' + V.videoHeight +
       ' · hazır=' + V.readyState + ' · t=' + V.currentTime.toFixed(1) +
       ' · mod=' + cmode + ' · iz=' + (tr.muted ? 'sessiz' : 'canlı');
-  }, 1000);
+    if (dg) dg.textContent = 'Kamera: ' + line;
+    DBG.log('durum: ' + line);
+  }, 2000);
 
   clearTimeout(wdT);
-  wdT = setTimeout(wd, 2500);
+  wdT = setTimeout(wd, 3000);
 }
 
 async function wd() {
   if (!run || cmode !== 'v') return;
-  if (V.videoWidth > 0 && V.currentTime > 0) return;
-
+  if (V.videoWidth > 0 && V.currentTime > 0) {
+    DBG.log('wd: video akıyor ✓', 'ok');
+    return;
+  }
+  DBG.log(`wd: görüntü yok (${V.videoWidth}x${V.videoHeight}, t=${V.currentTime.toFixed(2)}), ImageCapture deneniyor`, 'warn');
   if (window.ImageCapture && stream) {
     try {
       ic = new ImageCapture(stream.getVideoTracks()[0]);
       const probe = await ic.grabFrame();
-      probe.close?.();
+      DBG.log(`ImageCapture OK: ${probe.width}x${probe.height}`, 'ok');
+      probe.close && probe.close();
       cmode = 'i';
       vmode(false);
       stat('Alternatif kamera modu (kare yakalama) açıldı', 'var(--am)');
       grabLoop();
       return;
-    } catch (_) {
+    } catch (e) {
+      DBG.log(`ImageCapture HATA: ${e.name} - ${e.message}`, 'err');
       ic = null;
     }
   }
@@ -636,11 +901,13 @@ async function grabLoop() {
       if (ac.width !== w || ac.height !== h) { ac.width = w; ac.height = h; }
       if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
       ax.drawImage(b, 0, 0, w, h);
-      b.close?.();
+      b.close && b.close();
       cx.drawImage(ac, 0, 0);
       analyze(false);
       if (!paused) ovl(w, h);
-    } catch (_) {}
+    } catch (e) {
+      DBG.loopErr(`grabLoop: ${e.name} - ${e.message}`);
+    }
     grabbing = false;
   }
   if (run && cmode === 'i') {
@@ -650,6 +917,8 @@ async function grabLoop() {
 }
 
 function stopCam() {
+  DBG.nextGen();
+  if (run || stream) DBG.log('stopCam() çağrıldı');
   run = false;
   clearInterval(dgT); dgT = null;
   clearTimeout(wdT); wdT = null;
@@ -658,11 +927,11 @@ function stopCam() {
     stream.getTracks().forEach(t => t.stop());
     stream = null;
   }
-  V.srcObject = null;
+  if (V) V.srcObject = null;
   ic = null;
   grabbing = false;
   vmode(false);
-  $('dg').textContent = '';
+  if ($('dg')) $('dg').textContent = '';
 }
 
 function loop(t) {
@@ -674,12 +943,17 @@ function loop(t) {
         if (ac.width !== w || ac.height !== h) { ac.width = w; ac.height = h; }
         if (!paused) {
           if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-          if (!gotF) { gotF = 1; stat('Formu çerçeveye alın (' + V.videoWidth + '×' + V.videoHeight + ')'); }
+          if (!gotF) {
+            gotF = 1;
+            DBG.log(`İlk kare alındı: ${V.videoWidth}x${V.videoHeight} (r=${V.readyState})`, 'ok');
+            stat('Formu çerçeveye alın (' + V.videoWidth + '×' + V.videoHeight + ')');
+          }
           if (t - lastT > 220) { ax.drawImage(V, 0, 0, w, h); lastT = t; analyze(false); }
           if (!paused) { cx.clearRect(0, 0, w, h); ovl(w, h); }
         }
       }
     } catch (e) {
+      DBG.loopErr(e.message);
       stat('Hata: ' + e.message, 'var(--wr)');
     }
   }

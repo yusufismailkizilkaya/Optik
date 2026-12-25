@@ -191,79 +191,147 @@ function editRec(i){const r=S.res[i];const ids=[...r.no].map(ch=>/[0-9]/.test(ch
 const ans=S.courses.map((co,k)=>{const s=(r.ders[k]||{cevap:''}).cevap;return Array.from({length:co.q},(_,j)=>{const ch=s[j];return[ch&&ch!='-'&&ch!='*'?L5.indexOf(ch):ch=='*'?-2:-1,0]})});
 cur={C:S,ids,ans,img:null,ei:i,q:null,it:[],sc:1};paused=true;qrC=null;vmode(false);cx.fillStyle='#000';cx.fillRect(0,0,cv.width,cv.height);stat('Kayıt düzenleniyor: '+r.no,'var(--gl)');tab('scn');rv()}
 /* ---------- kamera ---------- */
-async function cam(){try{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920}}})}catch(e1){stream=await navigator.mediaDevices.getUserMedia({video:true})}
-vmode(true);V.muted=true;V.setAttribute('playsinline','');V.srcObject=stream;try{await V.play()}catch(e2){}
-run=true;paused=false;stat('Kamera açılıyor…');requestAnimationFrame(loop);
-setTimeout(()=>{if(run&&!V.videoWidth)stat('Kamera görüntüsü gelmiyor. Sayfayı yenileyip tekrar deneyin veya "Görüntü yükle" kullanın.','var(--wr)')},4000)}
-catch(e){stat('Kamera açılamadı ('+e.name+'). "Görüntü yükle" ile fotoğraftan okuyabilirsiniz.','var(--wr)')}}
-function stopCam(){run=false;vmode(false);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;V.srcObject=null}}
-function ovl(w,h){if(!lock){const gh=h*.92,gw=gh*.707;cx.setLineDash([14,10]);cx.strokeStyle='rgba(200,255,77,.55)';cx.lineWidth=3;cx.strokeRect((w-gw)/2,h*.04,gw,gh);cx.setLineDash([])}
-if(qrC&&qloc){cx.strokeStyle='#1fd6e0';cx.lineWidth=4;cx.beginPath();['topLeftCorner','topRightCorner','bottomRightCorner','bottomLeftCorner','topLeftCorner'].forEach((k,i)=>i?cx.lineTo(qloc[k].x,qloc[k].y):cx.moveTo(qloc[k].x,qloc[k].y));cx.stroke()}
-if(lock){cx.strokeStyle=stab>=3?'#2ecc71':'#f1c40f';cx.lineWidth=5;cx.beginPath();[0,1,3,2,0].forEach((k,i)=>i?cx.lineTo(...lock[k]):cx.moveTo(...lock[k]));cx.stroke()}}
-function loop(t){if(!run)return;try{if(V.videoWidth){if($('st').textContent=='Kamera açılıyor…')stat('Formu çerçeveye alın ('+V.videoWidth+'×'+V.videoHeight+')');const w=960,h=Math.round(w*V.videoHeight/V.videoWidth);if(ac.width!=w||ac.height!=h){ac.width=w;ac.height=h}
-if(!paused){if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}if(t-lastT>220){ax.drawImage(V,0,0,w,h);lastT=t;analyze(false)}
-if(!paused){cx.clearRect(0,0,w,h);ovl(w,h)}}}}catch(e){stat('Hata: '+e.message,'var(--wr)')}
-requestAnimationFrame(loop)}
-$('go').onclick=()=>{if(S.arch)return stat('Arşivdeki sınava okuma yapılamaz — önce arşivden çıkarın.','var(--wr)');cam()};
-$('fi').onchange=e=>{const f=e.target.files[0];if(!f)return;if(S.arch){stat('Arşivdeki sınava okuma yapılamaz — önce arşivden çıkarın.','var(--wr)');e.target.value='';return}stopCam();const im=new Image();im.onload=()=>{const w=960,h=Math.round(w*im.height/im.width);ac.width=cv.width=w;ac.height=cv.height=h;ax.drawImage(im,0,0,w,h);cx.drawImage(ac,0,0);vmode(false);paused=false;qrC=null;analyze(true);
-if(!lock)stat('Dört köşe karesi bulunamadı — formu tam ve düz çekin','var(--wr)');if(lock){cx.strokeStyle='#2ecc71';cx.lineWidth=5;cx.beginPath();[0,1,3,2,0].forEach((k,i)=>i?cx.lineTo(...lock[k]):cx.moveTo(...lock[k]));cx.stroke()}URL.revokeObjectURL(im.src)};im.src=URL.createObjectURL(f);e.target.value=''};
-/* ---------- sonuçlar ---------- */
-function score(r){const k=S.key.toUpperCase().replace(/[^A-F]/g,'');if(!k)return'';let d=0,y=0,b=0,i=0;r.ders.forEach(c=>[...c.cevap].forEach(a=>{const t=k[i++];if(!t)return;if(a=='-')b++;else if(a==t)d++;else y++}));return[d,y,b]}
-function rres(){const rows=S.res.map((r,i)=>{const s=score(r);return`<tr><td>${i+1}</td><td>${esc(r.no)}</td><td>${esc(r.ad||'')}</td><td>${s?s.join(' / '):''}</td><td>${fd(r.t)}</td><td><button data-e=${i}>✎</button> <button data-r=${i}>🗑</button></td></tr>`}).join('');
-$('rt').innerHTML=`<p class=mu><b>${esc(S.name)}</b> — ${S.res.length} kâğıt okundu. Doğru / Yanlış / Boş cevap anahtarı girildiyse hesaplanır.</p><table><tr><th>#</th><th>No</th><th>Ad Soyad</th><th>D / Y / B</th><th>Zaman</th><th></th></tr>${rows}</table>`}
-const csv=()=>{const cs=S.res.length?S.res[0].ders.map(d=>d.ad):[];return['ogrenci_no,ad_soyad,zaman,'+cs.map(c=>'"'+c.replace(/"/g,'""')+'"').join(',')].concat(S.res.map(r=>r.no+',"'+(r.ad||'').replace(/"/g,'""')+'",'+new Date(r.t||0).toISOString()+','+r.ders.map(d=>d.cevap).join(','))).join('\n')};
-$('ecsv').onclick=()=>$('out').value=csv();$('ejs').onclick=()=>$('out').value=JSON.stringify({sinav_id:S.id,sinav:S.name,anahtar:S.key,sonuclar:S.res},null,1);
-$('cp').onclick=async()=>{const o=$('out');if(!o.value)o.value=csv();try{await navigator.clipboard.writeText(o.value)}catch(e){o.select();try{document.execCommand('copy')}catch(_){}}};
-$('clr').onclick=()=>{if($('clr').dataset.s){S.res=[];save();rres();$('clr').textContent='Tümünü sil';delete $('clr').dataset.s}else{$('clr').dataset.s=1;$('clr').textContent='Emin misiniz? Tekrar dokunun'}};
-$('csvg').onclick=async()=>{try{await navigator.clipboard.writeText(SVGT)}catch(e){}};
-(()=>{const f=$('ff'),r=Math.random;for(let k=0;k<22;k++){const i=document.createElement('i'),z=i.style;if(k%4==0)i.className='b';z.left=r()*100+'%';z.top=r()*100+'%';z.setProperty('--x',(r()*120-60)+'px');z.setProperty('--y',(r()*120-60)+'px');z.setProperty('--d',(7+r()*8)+'s');z.setProperty('--b',(3+r()*4)+'s');z.animationDelay=(-r()*10)+'s';f.appendChild(i)}})();
-const fd=t=>new Date(t||0).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short'});
-let MM=null,showArch=false;const IGN={};
-function ra(){$('act').innerHTML=`${S.arch?'Görüntülenen (arşiv)':'Aktif sınav'}: <b>${esc(S.name)}</b> · ${S.res.length} kâğıt okundu`}
-function act(id,t,keep){S=DB.exams.find(e=>e.id==id);if(!keep)S.arch=false;DB.active=id;save();qrC=null;cur=null;paused=false;$('rv').innerHTML='';$('mm').innerHTML='';rc();if(t=='frm')rf();tab(t)}
-function rex(){const L=DB.exams.filter(e=>showArch?e.arch:!e.arch);
-$('el').innerHTML=L.map(e=>{const st=e.arch?'Arşivde':e.id==S.id?'Aktif':e.res.length?'Okuma sürüyor':e.formed?'Form hazır':'Taslak';const nq=e.courses.reduce((a,c)=>a+c.q,0);
-return`<div class='ex${e.id==S.id?' act':''}'><div><b>${esc(e.name)}</b><span class=bd>${st}</span></div><div class=mu>${new Date(e.date).toLocaleDateString('tr-TR')} · ${e.courses.map(c=>esc(c.n)+' '+c.q+'/'+c.o+'ş').join(' · ')} · toplam ${nq} soru · ${e.idCols} haneli no</div><div class=mu>${e.res.length} kâğıt okundu</div><div class=g>${e.arch?`<button class=pri data-x=rs data-i=${e.id}>Sonuçlar</button><button data-x=ua data-i=${e.id}>Arşivden çıkar</button><button data-x=dl data-i=${e.id}>Sil</button>`:`<button class=pri data-x=op data-i=${e.id}>Aç / Oku</button><button data-x=ed data-i=${e.id}>Düzenle</button><button data-x=fm data-i=${e.id}>Form</button><button data-x=cp data-i=${e.id}>Kopyala</button><button data-x=rs data-i=${e.id}>Sonuçlar</button><button data-x=ar data-i=${e.id}>Arşivle</button><button data-x=dl data-i=${e.id}>Sil</button>`}</div></div>`}).join('')||'<p class=mu>Bu listede sınav yok.</p>';
-$('sa').textContent=showArch?'Aktif sınavlara dön':'Arşivi göster'}
-function cop(id){const o=DB.exams.find(e=>e.id==id);DB.exams.push(mkEx({name:o.name+' (kopya)',idCols:o.idCols,key:o.key,roster:o.roster,courses:JSON.parse(JSON.stringify(o.courses))}));save();rex()}
-function arc(id,v){const e=DB.exams.find(x=>x.id==id);e.arch=v;if(v&&S.id==id){let n=DB.exams.find(x=>!x.arch);if(!n){n=mkEx();DB.exams.push(n)}S=n;DB.active=n.id;rc()}save();rex();ra()}
-let DQ=null;
-function askDel(id){const e=DB.exams.find(x=>x.id==id);if(!e)return;DQ=id;$('dq').innerHTML=`<div class=mm><b>«${esc(e.name)}» sınavı silinsin mi?</b> ${e.res.length} okunmuş kâğıt da silinir, geri alınamaz.<div class=g><button class=pri data-q=y>Evet, sil</button><button data-q=n>Vazgeç</button></div></div>`;$('dq').scrollIntoView({behavior:'smooth',block:'center'})}
-$('dq').onclick=e=>{const q=e.target.dataset.q;if(!q)return;const id=DQ;DQ=null;$('dq').innerHTML='';if(q=='y'&&id)del(id)};
-function del(id){DB.exams=DB.exams.filter(e=>e.id!=id);if(!DB.exams.length)DB.exams.push(mkEx());if(S.id==id){S=DB.exams.find(e=>!e.arch)||DB.exams[0];DB.active=S.id;rc()}save();rex();ra()}
-function mism(C){paused=true;MM=C;cx.drawImage(ac,0,0);const ex=DB.exams.find(e=>e.id==C.uid);
-$('mm').innerHTML=`<div class=mm><b>⚠ Bu optik form «${esc(ex?ex.name:C.name)}» sınavına ait.</b> Aktif sınav: «${esc(S.name)}». İlgili sınava geçilsin mi?<div class=g><button class=pri data-m=sw>${ex?'İlgili sınava geç':'Sınav olarak içe aktar ve geç'}</button><button data-m=ig>Yine de «${esc(S.name)}» sınavına oku</button><button data-m=cn>Vazgeç</button></div></div>`;stat('Farklı sınava ait form!','var(--wr)')}
-$('nw').onclick=()=>{const e=mkEx({name:'Yeni Sınav '+(DB.exams.length+1)});DB.exams.push(e);act(e.id,'cfg')};
-$('sa').onclick=()=>{showArch=!showArch;rex()};
-$('el').onclick=e=>{const b=e.target,i=b.dataset.i,x=b.dataset.x;if(!x)return;if(x=='op')act(i,'scn');if(x=='ed')act(i,'cfg');if(x=='fm')act(i,'frm');if(x=='cp')cop(i);if(x=='ar')arc(i,true);if(x=='ua')arc(i,false);if(x=='rs')act(i,'res',1);if(x=='dl')askDel(i)};
-$('mm').onclick=e=>{const m=e.target.dataset.m;if(!m)return;
-if(m=='sw'){let ex=DB.exams.find(x=>x.id==MM.uid);if(!ex){ex=mkEx({id:MM.uid,name:MM.name,idCols:MM.idCols,courses:MM.courses,formed:true});DB.exams.push(ex)}act(ex.id,'scn');stat('Aktif sınav: '+S.name+' — formu çerçeveye alın');if(!run)analyze(true)}
-if(m=='ig'){IGN[MM.uid]=1;$('mm').innerHTML='';paused=false;stat('Okunuyor…');if(!run)analyze(true)}
-if(m=='cn'){resume();lastT=performance.now()+3000}};
-$('rt').onclick=e=>{const t=e.target;if(t.dataset.e!=null&&t.dataset.e!=='')return editRec(+t.dataset.e);
-if(t.dataset.r!=null&&t.dataset.r!==''){if(t.dataset.s){S.res.splice(+t.dataset.r,1);save();rres();ra()}else{t.dataset.s=1;t.textContent='Emin?'}}};
-let dgT=null,gotF=0,cmode='v',ic=null,grabbing=false;
-async function cam(){stopCam();$('dg').textContent='';stat('Kamera izni isteniyor…','var(--am)');
-if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){stat('Bu ortam canlı kamerayı desteklemiyor. "📸 Fotoğraf çek ve oku" düğmesini kullanın.','var(--wr)');return}
-const tries=[{video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false},{video:{facingMode:'environment'},audio:false},{video:true,audio:false}];let err;
-for(const c of tries){try{stream=await navigator.mediaDevices.getUserMedia(c);break}catch(e){err=e;if(e.name=='NotAllowedError'||e.name=='SecurityError')break}}
-if(!stream){stat('Kamera açılamadı ('+(err&&err.name)+'). Bu sayfada kamera izni engelli olabilir: sayfayı tarayıcıda doğrudan açın veya "📸 Fotoğraf çek ve oku" kullanın.','var(--wr)');return}
-const tr=stream.getVideoTracks()[0];cmode='v';vmode(true);V.muted=true;V.setAttribute('playsinline','');V.srcObject=stream;try{await V.play()}catch(e){}
-run=true;paused=false;gotF=0;lastT=0;stat('Kamera açıldı, görüntü bekleniyor…','var(--am)');requestAnimationFrame(loop);
-dgT=setInterval(()=>{$('dg').textContent='Kamera: '+(tr.label||'?')+' · '+V.videoWidth+'×'+V.videoHeight+' · hazır='+V.readyState+' · t='+V.currentTime.toFixed(1)+' · mod='+cmode+' · iz='+(tr.muted?'sessiz':'canlı')},1000);
-setTimeout(wd,2500)}
-async function wd(){if(!run||cmode!='v')return;if(V.videoWidth>0&&V.currentTime>0)return;
-if(window.ImageCapture&&stream){try{ic=new ImageCapture(stream.getVideoTracks()[0]);await ic.grabFrame();cmode='i';vmode(false);stat('Alternatif kamera modu (kare yakalama) açıldı','var(--am)');grabLoop();return}catch(e){ic=null}}
-stat('Kamera görüntüsü gelmiyor. "📸 Fotoğraf çek ve oku" düğmesini kullanın.','var(--wr)')}
-async function grabLoop(){if(!run||cmode!='i')return;if(!paused&&!grabbing){grabbing=true;try{const b=await ic.grabFrame(),w=960,h=Math.round(w*b.height/b.width);if(ac.width!=w||ac.height!=h){ac.width=w;ac.height=h}if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}ax.drawImage(b,0,0,w,h);cx.drawImage(ac,0,0);analyze(false);if(!paused)ovl(w,h)}catch(e){}grabbing=false}setTimeout(grabLoop,200)}
-function stopCam(){run=false;clearInterval(dgT);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}V.srcObject=null;ic=null;vmode(false);$('dg').textContent=''}
-function loop(t){if(!run)return;if(cmode=='v'){try{if(V.videoWidth&&V.readyState>=2){const w=960,h=Math.round(w*V.videoHeight/V.videoWidth);
-if(ac.width!=w||ac.height!=h){ac.width=w;ac.height=h}
-if(!paused){if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}
-if(!gotF){gotF=1;stat('Formu çerçeveye alın ('+V.videoWidth+'×'+V.videoHeight+')')}
-if(t-lastT>220){ax.drawImage(V,0,0,w,h);lastT=t;analyze(false)}
-if(!paused){cx.clearRect(0,0,w,h);ovl(w,h)}}}}catch(e){stat('Hata: '+e.message,'var(--wr)')}}
-requestAnimationFrame(loop)}
-$('fc').onchange=$('fi').onchange;
-vmode(false);rc();rex();ra();
-</script></body></html>
+let dgT = null, gotF = 0, cmode = 'v', ic = null, grabbing = false;
+
+async function cam() {
+  stopCam();
+  $('dg').textContent = '';
+  stat('Kamera izni isteniyor…', 'var(--am)');
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    stat('Bu ortam canlı kamerayı desteklemiyor (HTTPS/localhost gerekli). "Fotoğraf çek ve oku" kullanın.', 'var(--wr)');
+    return;
+  }
+
+  const tries = [
+    { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+    { video: { facingMode: 'environment' }, audio: false },
+    { video: true, audio: false }
+  ];
+
+  let err = null;
+  for (const c of tries) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(c);
+      break;
+    } catch (e) {
+      err = e;
+      if (e.name === 'NotAllowedError' || e.name === 'SecurityError') break;
+    }
+  }
+
+  if (!stream || !stream.getVideoTracks().length) {
+    const code = err ? err.name : 'NoTrack';
+    stat(`Kamera açılamadı (${code}). İzinleri kontrol edin veya "Fotoğraf çek ve oku" kullanın.`, 'var(--wr)');
+    return;
+  }
+
+  const tr = stream.getVideoTracks()[0];
+  cmode = 'v';
+  vmode(true);
+  V.muted = true;
+  V.autoplay = true;
+  V.playsInline = true;
+  V.setAttribute('playsinline', '');
+  V.setAttribute('webkit-playsinline', '');
+  V.srcObject = stream;
+
+  await new Promise(res => {
+    if (V.readyState >= 1) return res();
+    V.addEventListener('loadedmetadata', res, { once: true });
+    setTimeout(res, 1500);
+  });
+
+  try { await V.play(); } catch (_) {}
+
+  run = true;
+  paused = false;
+  gotF = 0;
+  lastT = 0;
+  stat('Kamera açıldı, görüntü bekleniyor…', 'var(--am)');
+  requestAnimationFrame(loop);
+
+  clearInterval(dgT);
+  dgT = setInterval(() => {
+    $('dg').textContent =
+      `Kamera: ${tr.label || '?'} · ${V.videoWidth}×${V.videoHeight} · hazır=${V.readyState} · mod=${cmode} · iz=${tr.muted ? 'sessiz' : 'canlı'}`;
+  }, 1000);
+
+  setTimeout(wd, 2500);
+}
+
+async function wd() {
+  if (!run || cmode !== 'v') return;
+  if (V.videoWidth > 0 && V.currentTime > 0) return;
+
+  if (window.ImageCapture && stream) {
+    try {
+      ic = new ImageCapture(stream.getVideoTracks()[0]);
+      const probe = await ic.grabFrame();
+      probe.close?.();
+      cmode = 'i';
+      vmode(false);
+      stat('Alternatif kamera modu (kare yakalama) açıldı', 'var(--am)');
+      grabLoop();
+      return;
+    } catch (_) {
+      ic = null;
+    }
+  }
+  stat('Kamera görüntüsü gelmiyor. "Fotoğraf çek ve oku" düğmesini kullanın.', 'var(--wr)');
+}
+
+async function grabLoop() {
+  if (!run || cmode !== 'i') return;
+  if (!paused && !grabbing && ic) {
+    grabbing = true;
+    try {
+      const b = await ic.grabFrame();
+      const w = 960, h = Math.round(w * b.height / b.width);
+      if (ac.width !== w || ac.height !== h) { ac.width = w; ac.height = h; }
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+      ax.drawImage(b, 0, 0, w, h);
+      b.close?.();
+      cx.drawImage(ac, 0, 0);
+      analyze(false);
+      if (!paused) ovl(w, h);
+    } catch (_) {}
+    grabbing = false;
+  }
+  if (run && cmode === 'i') setTimeout(grabLoop, 200);
+}
+
+function stopCam() {
+  run = false;
+  clearInterval(dgT);
+  dgT = null;
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  }
+  V.srcObject = null;
+  ic = null;
+  vmode(false);
+  $('dg').textContent = '';
+}
+
+function loop(t) {
+  if (!run) return;
+  if (cmode === 'v') {
+    try {
+      if (V.videoWidth && V.readyState >= 2) {
+        const w = 960, h = Math.round(w * V.videoHeight / V.videoWidth);
+        if (ac.width !== w || ac.height !== h) { ac.width = w; ac.height = h; }
+        if (!paused) {
+          if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+          if (!gotF) { gotF = 1; stat(`Formu çerçeveye alın (${V.videoWidth}×${V.videoHeight})`); }
+          if (t - lastT > 220) { ax.drawImage(V, 0, 0, w, h); lastT = t; analyze(false); }
+          if (!paused) { cx.clearRect(0, 0, w, h); ovl(w, h); }
+        }
+      }
+    } catch (e) {
+      stat('Hata: ' + e.message, 'var(--wr)');
+    }
+  }
+  requestAnimationFrame(loop);
+}

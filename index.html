@@ -506,9 +506,41 @@ function editRec(i) {
 /* ---------- kamera + log ekranı ---------- */
 let dgT = null, wdT = null, glT = null, gotF = 0, cmode = 'v', ic = null, grabbing = false;
 
+const SAVED_CAM_KEY = 'optik_cam_id';
+const getSavedCam = () => { try { return localStorage.getItem(SAVED_CAM_KEY) || ''; } catch (_) { return ''; } };
+const setSavedCam = id => { try { id ? localStorage.setItem(SAVED_CAM_KEY, id) : localStorage.removeItem(SAVED_CAM_KEY); } catch (_) {} };
+
+function classifyCam(label) {
+  const s = (label || '').toLowerCase();
+  if (/front|selfie|user|facetime|\bön\b/.test(s)) return 2;
+  if (/back|rear|environment|world|arka/.test(s)) return 0;
+  return 1;
+}
+
+function camIndex(label) {
+  const m = (label || '').match(/camera2?\s*(\d+)/i);
+  return m ? parseInt(m[1], 10) : 99;
+}
+
+function camPenalty(label) {
+  const s = (label || '').toLowerCase();
+  return /ultra|macro|depth|tele|mono|ir|bokeh|0\.6/.test(s) ? 1 : 0;
+}
+
+function sortCams(vids, savedId) {
+  return vids.slice().sort((a, b) => {
+    const ca = classifyCam(a.label), cb = classifyCam(b.label);
+    if (savedId) {
+      if (a.deviceId === savedId && ca !== 2) return -1;
+      if (b.deviceId === savedId && cb !== 2) return 1;
+    }
+    return (ca - cb) || (camPenalty(a.label) - camPenalty(b.label)) || (camIndex(a.label) - camIndex(b.label));
+  });
+}
+
 const DBG = (() => {
   const buf = [];
-  let box = null, pre = null, open = true, gen = 0, lastLoopErr = 0;
+  let box = null, pre = null, sel = null, open = true, gen = 0, lastLoopErr = 0;
 
   const ts = () => {
     const d = new Date();
@@ -544,10 +576,32 @@ const DBG = (() => {
     return b;
   };
 
+  const setCams = (vids, activeId) => {
+    if (!sel) return;
+    sel.innerHTML = '';
+    const valid = vids.filter(d => d.deviceId);
+    if (!valid.length) {
+      const o = document.createElement('option');
+      o.value = '';
+      o.textContent = 'Kamera yok/izinsiz';
+      sel.appendChild(o);
+      return;
+    }
+    valid.forEach((d, i) => {
+      const o = document.createElement('option');
+      o.value = d.deviceId;
+      const cls = classifyCam(d.label);
+      const tag = cls === 0 ? '[Arka] ' : cls === 2 ? '[Ön] ' : '';
+      o.textContent = `${tag}${d.label || 'Kamera ' + (i + 1)}`;
+      if (activeId && d.deviceId === activeId) o.selected = true;
+      sel.appendChild(o);
+    });
+  };
+
   const listDevices = async () => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
       log('enumerateDevices desteklenmiyor', 'err');
-      return;
+      return [];
     }
     try {
       const devs = await navigator.mediaDevices.enumerateDevices();
@@ -556,41 +610,11 @@ const DBG = (() => {
       vids.forEach((d, i) => {
         log(`  cam[${i}]: label="${d.label || '(etiketsiz/izinsiz)'}" id=${(d.deviceId || '').slice(0, 8)}...`);
       });
+      setCams(vids, getSavedCam());
+      return vids;
     } catch (e) {
       log(`enumerateDevices hata: ${e.name} - ${e.message}`, 'err');
-    }
-  };
-
-  const simpleTest = async () => {
-    log('--- BASİT TEST: getUserMedia({ video: true }) ---', 'warn');
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      log('mediaDevices.getUserMedia yok!', 'err');
-      return;
-    }
-    const t0 = performance.now();
-    let expired = false;
-    try {
-      const st = await new Promise((resolve, reject) => {
-        const tm = setTimeout(() => {
-          expired = true;
-          reject(Object.assign(new Error('15sn içinde yanıt gelmedi'), { name: 'TimeoutError' }));
-        }, 15000);
-        navigator.mediaDevices.getUserMedia({ video: true }).then(
-          s => { clearTimeout(tm); if (expired) { s.getTracks().forEach(t => t.stop()); return; } resolve(s); },
-          e => { clearTimeout(tm); reject(e); }
-        );
-      });
-      const dt = Math.round(performance.now() - t0);
-      const tr = st.getVideoTracks()[0];
-      log(`BASİT TEST OK (${dt}ms) label="${tr?.label || '?'}" ready=${tr?.readyState} muted=${tr?.muted}`, 'ok');
-      if (tr?.getSettings) log(`  settings: ${JSON.stringify(tr.getSettings())}`);
-      setTimeout(() => {
-        st.getTracks().forEach(t => t.stop());
-        log('Basit test akışı kapatıldı (kamera serbest).');
-      }, 1000);
-    } catch (e) {
-      const dt = Math.round(performance.now() - t0);
-      log(`BASİT TEST HATA (${dt}ms): ${e.name} - ${e.message}`, 'err');
+      return [];
     }
   };
 
@@ -607,7 +631,16 @@ const DBG = (() => {
 
     const title = document.createElement('span');
     title.textContent = 'LOG';
-    title.style.cssText = 'font-weight:700;color:#8ef7c0;margin-right:auto;';
+    title.style.cssText = 'font-weight:700;color:#8ef7c0;';
+
+    sel = document.createElement('select');
+    sel.style.cssText = 'background:#0f242b;color:#e6f4f1;border:1px solid #2e5a66;border-radius:6px;padding:3px 4px;font-size:11px;max-width:46vw;margin-right:auto;';
+    sel.addEventListener('change', () => {
+      if (sel.value) {
+        log(`Manuel kamera seçildi: ${sel.options[sel.selectedIndex]?.textContent || ''}`, 'warn');
+        cam(sel.value);
+      }
+    });
 
     const copyBtn = btn('Kopyala', async () => {
       const txt = textDump();
@@ -634,15 +667,16 @@ const DBG = (() => {
 
     bar.append(
       title,
-      btn('Test', simpleTest),
+      sel,
       btn('Cihazlar', listDevices),
+      btn('Sıfırla', () => { setSavedCam(''); log('Kayıtlı kamera temizlendi.', 'warn'); }),
       copyBtn,
       btn('Temizle', () => { buf.length = 0; pre.innerHTML = ''; log('Log temizlendi.'); }),
       toggleBtn
     );
 
     pre = document.createElement('div');
-    pre.style.cssText = 'max-height:30vh;overflow:auto;padding:4px 6px;-webkit-overflow-scrolling:touch;';
+    pre.style.cssText = 'max-height:28vh;overflow:auto;padding:4px 6px;-webkit-overflow-scrolling:touch;';
     buf.forEach(renderLine);
 
     box.append(bar, pre);
@@ -659,21 +693,14 @@ const DBG = (() => {
 
   const envCheck = async () => {
     log(`URL: ${location.href}`);
-    log(`secure=${window.isSecureContext} iframe=${window.top !== window.self} vis=${document.visibilityState}`);
-    log(`mediaDevices=${!!navigator.mediaDevices} gUM=${!!navigator.mediaDevices?.getUserMedia} ImageCapture=${!!window.ImageCapture}`);
-    log(`DOM: vid=${!!V} cv=${!!cv} st=${!!$('st')} dg=${!!$('dg')} go=${!!$('go')}`);
-    if (V) {
-      const vr = V.getBoundingClientRect();
-      log(`vid attr: muted=${V.muted} playsInline=${V.playsInline} autoplay=${V.autoplay} box=${Math.round(vr.width)}x${Math.round(vr.height)}`);
-    }
-    log(`UA: ${navigator.userAgent}`);
+    log(`secure=${window.isSecureContext} iframe=${window.top !== window.self} savedCam=${(getSavedCam() || 'yok').slice(0, 8)}`);
     if (navigator.permissions?.query) {
       try {
         const ps = await navigator.permissions.query({ name: 'camera' });
         log(`izin(camera): ${ps.state}`, ps.state === 'granted' ? 'ok' : 'warn');
         ps.onchange = () => log(`izin değişti: ${ps.state}`, 'warn');
       } catch (e) {
-        log(`permissions.query yok/hata: ${e.name}`, 'warn');
+        log(`permissions.query hata: ${e.name}`, 'warn');
       }
     }
     listDevices();
@@ -684,6 +711,8 @@ const DBG = (() => {
 
   return {
     log,
+    setCams,
+    listDevices,
     nextGen: () => ++gen,
     getGen: () => gen,
     loopErr: (msg) => {
@@ -696,7 +725,7 @@ const DBG = (() => {
 function bindVideoEvents() {
   if (!V || V.__dbgBound) return;
   V.__dbgBound = true;
-  ['loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'playing', 'waiting', 'stalled', 'suspend', 'abort', 'emptied', 'ended', 'resize', 'error'].forEach(ev => {
+  ['loadedmetadata', 'canplay', 'playing', 'stalled', 'ended', 'resize', 'error'].forEach(ev => {
     V.addEventListener(ev, () => {
       const extra = ev === 'error'
         ? ` code=${V.error?.code} msg=${V.error?.message || ''}`
@@ -732,18 +761,25 @@ function ovl(w, h) {
   }
 }
 
-async function cam() {
-  DBG.log('=== cam() tetiklendi ===', 'warn');
+async function cam(forcedId) {
+  if (typeof forcedId !== 'string') forcedId = '';
+  DBG.log('=== cam() tetiklendi' + (forcedId ? ' (manuel)' : '') + ' ===', 'warn');
+  const hadStream = !!stream;
   stopCam();
   const myGen = DBG.nextGen();
   const dg = $('dg');
   if (dg) dg.textContent = '';
-  stat('Kamera izni isteniyor…', 'var(--am)');
+  stat('Kamera açılıyor…', 'var(--am)');
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     DBG.log('mediaDevices.getUserMedia desteklenmiyor!', 'err');
-    stat('Bu ortam canlı kamerayı desteklemiyor (HTTPS/localhost gerekli). "📸 Fotoğraf çek ve oku" düğmesini kullanın.', 'var(--wr)');
+    stat('Bu ortam canlı kamerayı desteklemiyor. "📸 Fotoğraf çek ve oku" kullanın.', 'var(--wr)');
     return;
+  }
+
+  if (hadStream) {
+    await new Promise(r => setTimeout(r, 250));
+    if (DBG.getGen() !== myGen) return;
   }
 
   let perm = '?';
@@ -751,21 +787,35 @@ async function cam() {
     try {
       const ps = await navigator.permissions.query({ name: 'camera' });
       perm = ps.state;
-      DBG.log(`cam() öncesi izin: ${perm}`);
     } catch (_) {}
   }
 
-  const tries = [
-    { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
-    { video: { facingMode: 'environment' }, audio: false },
-    { video: true, audio: false }
-  ];
+  const savedId = getSavedCam();
+  const vids = await DBG.listDevices();
+  if (DBG.getGen() !== myGen) return;
+
+  const tries = [];
+  if (forcedId) {
+    const match = vids.find(d => d.deviceId === forcedId);
+    tries.push({ id: forcedId, tag: match?.label || 'seçilen', c: { video: { deviceId: { exact: forcedId } }, audio: false } });
+  } else {
+    const withId = sortCams(vids.filter(d => d.deviceId), savedId);
+    withId.forEach(d => {
+      tries.push({ id: d.deviceId, tag: d.label || 'cam', c: { video: { deviceId: { exact: d.deviceId } }, audio: false } });
+    });
+    if (!tries.length) {
+      tries.push({ id: '', tag: 'environment', c: { video: { facingMode: 'environment' }, audio: false } });
+      tries.push({ id: '', tag: 'varsayılan', c: { video: true, audio: false } });
+    }
+  }
 
   let err = null;
+  let pickedId = '';
   for (let i = 0; i < tries.length; i++) {
-    if (DBG.getGen() !== myGen) { DBG.log('cam() iptal edildi (yeni oturum)', 'warn'); return; }
-    const msLimit = (i === 0 && perm !== 'granted') ? 25000 : 8000;
-    DBG.log(`gUM [${i + 1}/${tries.length}] isteniyor (${msLimit / 1000}sn limit): ${JSON.stringify(tries[i])}`);
+    if (DBG.getGen() !== myGen) return;
+    const trTry = tries[i];
+    const msLimit = (i === 0 && perm !== 'granted') ? 25000 : 7000;
+    DBG.log(`gUM [${i + 1}/${tries.length}] "${trTry.tag}" -> ${JSON.stringify(trTry.c)}`);
     const t0 = performance.now();
     let expired = false;
     try {
@@ -774,11 +824,10 @@ async function cam() {
           expired = true;
           reject(Object.assign(new Error(`Deneme ${i + 1} zaman aşımı`), { name: 'TimeoutError' }));
         }, msLimit);
-        navigator.mediaDevices.getUserMedia(tries[i]).then(
+        navigator.mediaDevices.getUserMedia(trTry.c).then(
           st => {
             clearTimeout(tm);
             if (expired || DBG.getGen() !== myGen) {
-              DBG.log(`Geç gelen akış kapatıldı (deneme ${i + 1})`, 'warn');
               st.getTracks().forEach(t => t.stop());
               resolve(null);
               return;
@@ -791,7 +840,8 @@ async function cam() {
       const dt = Math.round(performance.now() - t0);
       if (s) {
         stream = s;
-        DBG.log(`gUM [${i + 1}] OK (${dt}ms), tracks=${s.getVideoTracks().length}`, 'ok');
+        pickedId = trTry.id || s.getVideoTracks()[0]?.getSettings?.().deviceId || '';
+        DBG.log(`gUM [${i + 1}] OK (${dt}ms)`, 'ok');
         break;
       }
       if (DBG.getGen() !== myGen) return;
@@ -799,24 +849,37 @@ async function cam() {
       const dt = Math.round(performance.now() - t0);
       err = e;
       DBG.log(`gUM [${i + 1}] HATA (${dt}ms): ${e.name} - ${e.message}`, 'err');
+      if (!forcedId && trTry.id && trTry.id === savedId) setSavedCam('');
       if (e.name === 'NotAllowedError' || e.name === 'SecurityError') break;
+      if (i < tries.length - 1) {
+        await new Promise(r => setTimeout(r, 250));
+      }
     }
   }
 
   if (!stream || !stream.getVideoTracks().length) {
     const code = err ? err.name : 'NoTrack';
     DBG.log(`Kamera açılamadı -> ${code}`, 'err');
-    stat('Kamera açılamadı (' + code + '). "📸 Fotoğraf çek ve oku" kullanın.', 'var(--wr)');
+    stat('Kamera açılamadı (' + code + '). Log çubuğundan farklı bir kamera seçin veya "📸 Fotoğraf çek ve oku" kullanın.', 'var(--wr)');
     return;
   }
 
   const s = stream;
   const tr = s.getVideoTracks()[0];
-  DBG.log(`Track: label="${tr.label || '?'}" ready=${tr.readyState} muted=${tr.muted} enabled=${tr.enabled}`, 'ok');
-  if (tr.getSettings) DBG.log(`Track settings: ${JSON.stringify(tr.getSettings())}`);
+  const stg = tr.getSettings ? tr.getSettings() : {};
+  const finalId = stg.deviceId || pickedId;
+  const isFront = classifyCam(tr.label) === 2 || stg.facingMode === 'user';
+
+  if (forcedId || !isFront) setSavedCam(finalId);
+  if (isFront && !forcedId) DBG.log('UYARI: Ön kamera açıldı — log çubuğundaki listeden arka kamerayı seçin.', 'warn');
+
+  DBG.log(`Track: label="${tr.label || '?'}" muted=${tr.muted} settings=${JSON.stringify(stg)}`, isFront && !forcedId ? 'warn' : 'ok');
   tr.addEventListener('mute', () => DBG.log('track:mute', 'warn'));
   tr.addEventListener('unmute', () => DBG.log('track:unmute', 'ok'));
   tr.addEventListener('ended', () => DBG.log('track:ended', 'err'));
+
+  const updatedVids = await DBG.listDevices();
+  DBG.setCams(updatedVids, finalId);
 
   bindVideoEvents();
   cmode = 'v';
@@ -827,11 +890,9 @@ async function cam() {
   V.setAttribute('playsinline', '');
   V.setAttribute('webkit-playsinline', '');
   V.srcObject = s;
-  const vr = V.getBoundingClientRect();
-  DBG.log(`srcObject atandı; vid görünüm: display=${getComputedStyle(V).display} box=${Math.round(vr.width)}x${Math.round(vr.height)}`);
 
   await new Promise(res => {
-    if (V.readyState >= 1) { DBG.log(`metadata zaten hazır (r=${V.readyState})`); return res(); }
+    if (V.readyState >= 1) return res();
     const tm = setTimeout(() => { DBG.log('loadedmetadata 2.5sn içinde gelmedi', 'warn'); res(); }, 2500);
     V.addEventListener('loadedmetadata', () => { clearTimeout(tm); res(); }, { once: true });
   });
@@ -839,7 +900,7 @@ async function cam() {
 
   try {
     await V.play();
-    DBG.log(`V.play() OK (paused=${V.paused} r=${V.readyState})`, 'ok');
+    DBG.log(`V.play() OK (r=${V.readyState})`, 'ok');
   } catch (pe) {
     DBG.log(`V.play() HATA: ${pe.name} - ${pe.message}`, 'err');
   }
@@ -858,7 +919,6 @@ async function cam() {
       ' · hazır=' + V.readyState + ' · t=' + V.currentTime.toFixed(1) +
       ' · mod=' + cmode + ' · iz=' + (tr.muted ? 'sessiz' : 'canlı');
     if (dg) dg.textContent = 'Kamera: ' + line;
-    DBG.log('durum: ' + line);
   }, 2000);
 
   clearTimeout(wdT);
@@ -867,11 +927,8 @@ async function cam() {
 
 async function wd() {
   if (!run || cmode !== 'v') return;
-  if (V.videoWidth > 0 && V.currentTime > 0) {
-    DBG.log('wd: video akıyor ✓', 'ok');
-    return;
-  }
-  DBG.log(`wd: görüntü yok (${V.videoWidth}x${V.videoHeight}, t=${V.currentTime.toFixed(2)}), ImageCapture deneniyor`, 'warn');
+  if (V.videoWidth > 0 && V.currentTime > 0) return;
+  DBG.log(`wd: görüntü yok (${V.videoWidth}x${V.videoHeight}), ImageCapture deneniyor`, 'warn');
   if (window.ImageCapture && stream) {
     try {
       ic = new ImageCapture(stream.getVideoTracks()[0]);

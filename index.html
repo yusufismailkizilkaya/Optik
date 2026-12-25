@@ -117,81 +117,420 @@ s+='</svg>';$('sheet').innerHTML=s;SVGT=s;png(s)}
 let SVGT='';
 function png(s){const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=2480;c.height=3508;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);try{$('png').src=c.toDataURL('image/png');$('png').style.display='block'}catch(e){}};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s)}
 /* ---------- görüntü işleme ---------- */
-const V=$('vid'),cv=$('cv'),cx=cv.getContext('2d',{willReadFrequently:true});
-const ac=document.createElement('canvas'),ax=ac.getContext('2d',{willReadFrequently:true});ac.width=960;ac.height=720;let qloc=null,qtick=0;
-function vmode(c){V.style.display=c?'block':'none';cv.style.position=c?'absolute':'relative';cv.style.height=c?'100%':'auto'}
-let run=false,paused=false,stream,lock=null,prev=null,stab=0,qrC=null,qt=0,lastT=0,cur=null;
-const stat=(t,c)=>{$('st').textContent=t;$('st').style.color=c||''};
-function hom(F,P){const R=[];F.forEach(([X,Y],i)=>{const[x,y]=P[i];R.push([X,Y,1,0,0,0,-x*X,-x*Y,x],[0,0,0,X,Y,1,-y*X,-y*Y,y])});const A=Array.from({length:8},(_,i)=>Array.from({length:9},(_,j)=>R.reduce((s,r)=>s+r[i]*r[j],0)));
-for(let i=0;i<8;i++){let m=i;for(let r=i+1;r<8;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];
-for(let r=0;r<8;r++){if(r==i)continue;const f=A[r][i]/A[i][i];for(let c=i;c<9;c++)A[r][c]-=f*A[i][c]}}return A.map((r,i)=>r[8]/r[i])}
-const mp=(H,X,Y)=>{const w=H[6]*X+H[7]*Y+1;return[(H[0]*X+H[1]*Y+H[2])/w,(H[3]*X+H[4]*Y+H[5])/w]};
-function find(g,w,h){const R=25,w1=w+1,I=new Int32Array(w1*(h+1));
-for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){r+=g[y*w+x];I[(y+1)*w1+x+1]=I[y*w1+x+1]+r}}
-const B=new Uint8Array(w*h);
-for(let y=0;y<h;y++){const y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);for(let x=0;x<w;x++){const x0=Math.max(0,x-R),x1=Math.min(w,x+R+1);
-const m=(I[y1*w1+x1]-I[y0*w1+x1]-I[y1*w1+x0]+I[y0*w1+x0])/((x1-x0)*(y1-y0));B[y*w+x]=g[y*w+x]<m-22?1:0}}
-const st=new Int32Array(w*h),C=[];
-for(let i=0;i<w*h;i++){if(B[i]!==1)continue;let sp=0,a=0,x0=w,x1=0,y0=h,y1=0;st[sp++]=i;B[i]=2;
-while(sp){const p=st[--sp],x=p%w,y=(p/w)|0;a++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
-if(x>0&&B[p-1]===1){B[p-1]=2;st[sp++]=p-1}if(x<w-1&&B[p+1]===1){B[p+1]=2;st[sp++]=p+1}
-if(y>0&&B[p-w]===1){B[p-w]=2;st[sp++]=p-w}if(y<h-1&&B[p+w]===1){B[p+w]=2;st[sp++]=p+w}}
-const bw=x1-x0+1,bh=y1-y0+1;if(bw>12&&bw<120&&bh>12&&bh<120&&bw/bh>.7&&bw/bh<1.45&&a/(bw*bh)>.6)C.push({x:(x0+x1)/2,y:(y0+y1)/2,a})}
-if(C.length<4)return null;const mx=Math.max(...C.map(c=>c.a)),K=C.filter(c=>c.a>.5*mx);if(K.length<4)return null;
-const pk=f=>K.reduce((b,c)=>f(c)>f(b)?c:b),tl=pk(c=>-(c.x+c.y)),br=pk(c=>c.x+c.y),tr=pk(c=>c.x-c.y),bl=pk(c=>c.y-c.x);
-if(new Set([tl,tr,bl,br]).size<4)return null;const q=[tl,tr,bl,br].map(c=>[c.x,c.y]);
-const t=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]),l=Math.hypot(q[2][0]-q[0][0],q[2][1]-q[0][1]),r=t/l;
-return r>.45&&r<.95?{q,K}:null}
-function analyze(once){const w=ac.width,h=ac.height,img=ax.getImageData(0,0,w,h),d=img.data,g=new Uint8Array(w*h);
-for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
-if(!qrC&&(once||(qtick++&1)==0)){try{const r=jsQR(d,w,h);if(r&&r.data.indexOf('OMR1|')==0){qrC=parse(r.data);qloc=r.location;if(qrC.uid!==S.id&&!IGN[qrC.uid]){lock=null;return mism(qrC)}}}catch(e){qrC=null}}
-const f=find(g,w,h),q=f&&f.q;lock=q;
-if(!q){stab=0;prev=null;stat(qrC?'QR okundu: «'+qrC.name+'» — dört köşe karesi görünsün':'Form aranıyor… QR ve dört köşe karesi görünsün','');return}
-if(prev&&q.every((p,i)=>Math.hypot(p[0]-prev[i][0],p[1]-prev[i][1])<7))stab++;else stab=0;prev=q;
-if(!once&&stab<3){stat('Kilitleniyor… sabit tutun','var(--am)');return}
-readForm(img,g,w,h,q,once,f.K)}
-function pick(ds){let mi=0;ds.forEach((v,i)=>{if(v>ds[mi])mi=i});const mx=ds[mi];if(mx<.14)return[-1,0];
-const o=ds.filter((v,i)=>i!=mi&&v>Math.max(.2,.55*mx));if(o.length){const sc=Math.max(...o);return[mi,mx>=1.15*sc?1:2]}return[mi,mx<.22?1:0]}
-function readForm(img,g,w,h,q,once,K){let C=qrC;
-if(!C){const r=jsQR(img.data,w,h);if(r&&r.data.indexOf('OMR1|')==0){C=qrC=parse(r.data)}
-else if(!once&&++qt<6){stat('Kilitlendi — QR kod okunuyor…','var(--am)');return}else{C=S;}}
-if(C!==S&&C.uid&&C.uid!==S.id&&!IGN[C.uid])return mism(C);
-qt=0;const Fp=FID.slice(0,4),Pp=q.slice(),H0=hom(Fp,Pp);FID.slice(4).forEach(f=>{const[a,b]=mp(H0,f[0],f[1]);let best=null,bd=1e9;K.forEach(c=>{const d=Math.hypot(c.x-a,c.y-b);if(d<bd){bd=d;best=c}});if(best&&bd<.04*w){Fp.push(f);Pp.push([best.x,best.y])}});const H=hom(Fp,Pp),sc=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])/186,{it}=lay(C);
-const px=(x,y)=>{x=Math.round(x);y=Math.round(y);return x<0||y<0||x>=w||y>=h?255:g[y*w+x]};
-it.forEach(b=>{const[p,r]=mp(H,b.x,b.y),rp=.52*b.r*sc;b.px=p;b.py=r;let s=0,n=0;for(let a=-2;a<=2;a++)for(let c=-2;c<=2;c++){if(a*a+c*c>5)continue;s+=px(p+a*rp/2,r+c*rp/2);n++}b.m=s/n});
-const ms=it.map(b=>b.m).sort((a,b)=>a-b),paper=ms[Math.floor(ms.length*.9)]||255;it.forEach(b=>b.d=Math.max(0,(paper-b.m)/paper));
-const ids=[],ans=C.courses.map(c=>Array.from({length:c.q},()=>[]));
-for(let c=0;c<C.idCols;c++)ids.push(pick(it.filter(b=>b.k=='i'&&b.c==c).sort((a,b)=>a.d-b.d?0:0).sort((a,b)=>a.y-b.y).map(b=>b.d)));
-C.courses.forEach((co,ci)=>{for(let k=0;k<co.q;k++)ans[ci][k]=pick(it.filter(b=>b.k=='q'&&b.ci==ci&&b.q==k).sort((a,b)=>a.o-b.o).map(b=>b.d))});
-cur={C,ids,ans,img,q,it,sc};const bad=ids.concat(...ans).filter(x=>x[1]==2).length;
-paused=true;stat(bad?`Okundu — ${bad} belirsiz işaret var, kontrol edin`:'Okundu ✓ — kontrol edip onaylayın',bad?'var(--am)':'var(--ac)');rv()}
-const roster=()=>{const m={};(S.roster||'').split('\n').forEach(l=>{const a=l.trim().match(/^(\d+)[\s;,]+(.+)$/);if(a)m[+a[1]]=a[2].trim()});return m};
-const idStr=ids=>ids.map(x=>x[0]>=0?x[0]:x[0]==-2?'*':'?').join('');
-const who=ids=>{const n=idStr(ids);return[n,/^\d+$/.test(n)?roster()[+n]||null:null]};
-const nameTag=(no,ad)=>!(S.roster||'').trim()?'':ad?`<span style="color:var(--gl);font-weight:700">→ ${esc(ad)}</span>`:`<span class=warn>→ ${/^\d+$/.test(no)?'listede yok':'numara eksik'}</span>`;
-function paint(){if(!cur||!cur.img)return;cx.putImageData(cur.img,0,0);cx.strokeStyle='#2ecc71';cx.lineWidth=5;cx.beginPath();[0,1,3,2,0].forEach((k,i)=>i?cx.lineTo(...cur.q[k]):cx.moveTo(...cur.q[k]));cx.stroke();
-const dot=(b,s)=>{if(!b)return;const r=Math.max(4,.7*b.r*cur.sc);cx.beginPath();cx.arc(b.px,b.py,r,0,7);cx.fillStyle='#ffd23f';cx.fill();cx.lineWidth=2;cx.strokeStyle=s==2?'#ff3b30':s==1?'#ff9500':'#222';cx.stroke()};
-cur.ids.forEach((x,j)=>x[0]>=0&&dot(cur.it.find(b=>b.k=='i'&&b.c==j&&b.d==x[0]),x[1]));
-cur.ans.forEach((a,i)=>a.forEach((x,q)=>x[0]>=0&&dot(cur.it.find(b=>b.k=='q'&&b.ci==i&&b.q==q&&b.o==x[0]),x[1])))}
-function rv(){const{C,ids,ans}=cur,cell=(x,i,j,o)=>`<button class="c s${x[1]||0}" data-i=${i} data-j=${j} data-o=${o}>${x[0]>=0?(o==10?x[0]:L5[x[0]]):x[0]==-2?'*':'·'}</button>`;
-const[no,ad]=who(ids);let s=`<p><b>Öğrenci no</b> ${nameTag(no,ad)}</p><div class=g>${ids.map((x,j)=>cell(x,-1,j,10)).join('')}</div>`;
-C.courses.forEach((co,i)=>{s+=`<p><b>${esc(co.n)}</b></p><div class=g>`+ans[i].map((x,j)=>`<span class=qn>${j+1}</span>`+cell(x,i,j,co.o)).join('')+'</div>'});
-$('rv').innerHTML=s+`<p class=mu>🟡 işaretlenen · turuncu halka: silik veya çoklu işaret (en koyu seçildi) · kırmızı halka: iki şık neredeyse eşit, kontrol edin · düzeltmek için hücreye dokunun</p><div class=g><button class=pri id=ok>${cur.ei!=null?'✓ Kaydet':'✓ Onayla ve sıradaki'}</button><button id=rt2>${cur.ei!=null?'İptal':'↺ Tekrar dene'}</button></div>`;paint()}
-$('rv').onclick=e=>{const t=e.target;if(t.dataset.d){if(t.dataset.d=='cn'){rv();return}return ok(t.dataset.d)}if(t.id=='ok')return ok();if(t.id=='rt2')return resume();if(!t.dataset.o)return;
-const i=+t.dataset.i,j=+t.dataset.j,o=+t.dataset.o,x=i<0?cur.ids[j]:cur.ans[i][j];x[0]=x[0]+1>=o?-1:x[0]+1;x[1]=0;rv()};
-function resume(){cur=null;qrC=null;qloc=null;stab=0;prev=null;paused=false;$('rv').innerHTML='';$('mm').innerHTML='';if(!run&&!V.srcObject)stat('Görüntü yükleyin veya kamerayı açın.');else stat('Sıradaki formu çerçeveye alın')}
-function rec(){const{C,ids,ans}=cur;return{no:idStr(ids),ad:who(ids)[1]||'',t:Date.now(),ders:C.courses.map((c,i)=>({ad:c.n,cevap:ans[i].map(x=>x[0]>=0?L5[x[0]]:x[0]==-2?'*':'-').join('')}))}}
-function fin(ed){save();ra();resume();if(ed)tab('res')}
-function ok(mode){const r=rec();
-if(cur.ei!=null){const o=S.res[cur.ei];r.t=o.t;r.et=Date.now();S.res[cur.ei]=r;return fin(1)}
-const i=/^\d+$/.test(r.no)?S.res.findIndex(x=>x.no==r.no):-1;
-if(i>=0&&!mode){$('rv').insertAdjacentHTML('afterbegin',`<div class=mm><b>⚠ ${esc(r.no)} numaralı öğrenci bu sınavda zaten okunmuş</b> (${fd(S.res[i].t)}).<div class=g><button class=pri data-d=ow>Üzerine yaz</button><button data-d=nw>Yeni kayıt ekle</button><button data-d=cn>İptal</button></div></div>`);return}
-if(i>=0&&mode=='ow')S.res[i]=r;else S.res.push(r);fin()}
-function editRec(i){const r=S.res[i];const ids=[...r.no].map(ch=>/[0-9]/.test(ch)?[+ch,0]:ch=='*'?[-2,0]:[-1,0]);
-const ans=S.courses.map((co,k)=>{const s=(r.ders[k]||{cevap:''}).cevap;return Array.from({length:co.q},(_,j)=>{const ch=s[j];return[ch&&ch!='-'&&ch!='*'?L5.indexOf(ch):ch=='*'?-2:-1,0]})});
-cur={C:S,ids,ans,img:null,ei:i,q:null,it:[],sc:1};paused=true;qrC=null;vmode(false);cx.fillStyle='#000';cx.fillRect(0,0,cv.width,cv.height);stat('Kayıt düzenleniyor: '+r.no,'var(--gl)');tab('scn');rv()}
+const V = $('vid'), cv = $('cv'), cx = cv.getContext('2d', { willReadFrequently: true });
+const ac = document.createElement('canvas'), ax = ac.getContext('2d', { willReadFrequently: true });
+ac.width = 960;
+ac.height = 720;
+let qloc = null, qtick = 0;
+
+function vmode(c) {
+  V.style.display = c ? 'block' : 'none';
+  cv.style.position = c ? 'absolute' : 'relative';
+  cv.style.height = c ? '100%' : 'auto';
+}
+
+let run = false, paused = false, stream = null, lock = null, prev = null, stab = 0, qrC = null, qt = 0, lastT = 0, cur = null;
+const stat = (t, c) => { $('st').textContent = t; $('st').style.color = c || ''; };
+
+function hom(F, P) {
+  const R = [];
+  F.forEach(([X, Y], i) => {
+    const [x, y] = P[i];
+    R.push(
+      [X, Y, 1, 0, 0, 0, -x * X, -x * Y, x],
+      [0, 0, 0, X, Y, 1, -y * X, -y * Y, y]
+    );
+  });
+  const A = Array.from({ length: 8 }, (_, i) =>
+    Array.from({ length: 9 }, (_, j) => R.reduce((s, r) => s + r[i] * r[j], 0))
+  );
+  for (let i = 0; i < 8; i++) {
+    let m = i;
+    for (let r = i + 1; r < 8; r++) {
+      if (Math.abs(A[r][i]) > Math.abs(A[m][i])) m = r;
+    }
+    [A[i], A[m]] = [A[m], A[i]];
+    if (Math.abs(A[i][i]) < 1e-12) return null;
+    for (let r = 0; r < 8; r++) {
+      if (r == i) continue;
+      const f = A[r][i] / A[i][i];
+      for (let c = i; c < 9; c++) A[r][c] -= f * A[i][c];
+    }
+  }
+  return A.map((r, i) => r[8] / r[i]);
+}
+
+const mp = (H, X, Y) => {
+  const w = H[6] * X + H[7] * Y + 1 || 1e-12;
+  return [(H[0] * X + H[1] * Y + H[2]) / w, (H[3] * X + H[4] * Y + H[5]) / w];
+};
+
+function find(g, w, h) {
+  const R = Math.max(30, Math.round(Math.min(w, h) * 0.06));
+  const w1 = w + 1, I = new Int32Array(w1 * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let r = 0;
+    for (let x = 0; x < w; x++) {
+      r += g[y * w + x];
+      I[(y + 1) * w1 + x + 1] = I[y * w1 + x + 1] + r;
+    }
+  }
+  const B = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - R), y1 = Math.min(h, y + R + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - R), x1 = Math.min(w, x + R + 1);
+      const m = (I[y1 * w1 + x1] - I[y0 * w1 + x1] - I[y1 * w1 + x0] + I[y0 * w1 + x0]) / ((x1 - x0) * (y1 - y0));
+      B[y * w + x] = g[y * w + x] < m - 22 ? 1 : 0;
+    }
+  }
+  const st = new Int32Array(w * h), C = [];
+  for (let i = 0; i < w * h; i++) {
+    if (B[i] !== 1) continue;
+    let sp = 0, a = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+    st[sp++] = i;
+    B[i] = 2;
+    while (sp) {
+      const p = st[--sp], x = p % w, y = (p / w) | 0;
+      a++;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (x > 0 && B[p - 1] === 1) { B[p - 1] = 2; st[sp++] = p - 1; }
+      if (x < w - 1 && B[p + 1] === 1) { B[p + 1] = 2; st[sp++] = p + 1; }
+      if (y > 0 && B[p - w] === 1) { B[p - w] = 2; st[sp++] = p - w; }
+      if (y < h - 1 && B[p + w] === 1) { B[p + w] = 2; st[sp++] = p + w; }
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    if (bw > 12 && bw < 120 && bh > 12 && bh < 120 && bw / bh > .7 && bw / bh < 1.45 && a / (bw * bh) > .6) {
+      C.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, a });
+    }
+  }
+  if (C.length < 4) return null;
+
+  const cs = C.slice().sort((a, b) => b.a - a.a);
+  let K = null;
+  for (let i = 0; i < cs.length; i++) {
+    const ref = cs[i].a;
+    const grp = cs.filter(c => c.a <= ref && c.a >= 0.45 * ref);
+    if (grp.length >= 4) { K = grp; break; }
+  }
+  if (!K) return null;
+
+  const pk = f => K.reduce((b, c) => f(c) > f(b) ? c : b);
+  const tl = pk(c => -(c.x + c.y)), br = pk(c => c.x + c.y), tr = pk(c => c.x - c.y), bl = pk(c => c.y - c.x);
+  if (new Set([tl, tr, bl, br]).size < 4) return null;
+  const q = [tl, tr, bl, br].map(c => [c.x, c.y]);
+  const t = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]);
+  const l = Math.hypot(q[2][0] - q[0][0], q[2][1] - q[0][1]);
+  const r = t / l;
+  return r > .45 && r < .95 ? { q, K } : null;
+}
+
+function analyze(once) {
+  const w = ac.width, h = ac.height, img = ax.getImageData(0, 0, w, h), d = img.data, g = new Uint8Array(w * h);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+
+  if (!qrC && (once || (qtick++ & 1) == 0)) {
+    try {
+      const r = jsQR(d, w, h);
+      if (r && r.data.indexOf('OMR1|') == 0) {
+        const p = parse(r.data);
+        if (p) {
+          qrC = p;
+          qloc = r.location;
+          if (qrC.uid && qrC.uid !== S.id && !IGN[qrC.uid]) {
+            lock = null;
+            return mism(qrC);
+          }
+        }
+      }
+    } catch (e) {
+      qrC = null;
+    }
+  }
+
+  const f = find(g, w, h), q = f && f.q;
+  lock = q;
+  if (!q) {
+    stab = 0;
+    prev = null;
+    stat(qrC ? 'QR okundu: «' + qrC.name + '» — dört köşe karesi görünsün' : 'Form aranıyor… QR ve dört köşe karesi görünsün', '');
+    return;
+  }
+  if (prev && q.every((p, i) => Math.hypot(p[0] - prev[i][0], p[1] - prev[i][1]) < 7)) stab++;
+  else stab = 0;
+  prev = q;
+  if (!once && stab < 3) {
+    stat('Kilitleniyor… sabit tutun', 'var(--am)');
+    return;
+  }
+  readForm(img, g, w, h, q, once, f.K);
+}
+
+function pick(ds) {
+  if (!ds.length) return [-1, 0];
+  let mi = 0;
+  ds.forEach((v, i) => { if (v > ds[mi]) mi = i; });
+  const mx = ds[mi];
+  if (mx < .14) return [-1, 0];
+  const o = ds.filter((v, i) => i != mi && v > Math.max(.2, .55 * mx));
+  if (o.length) {
+    const sc = Math.max(...o);
+    return [mi, mx >= 1.15 * sc ? 1 : 2];
+  }
+  return [mi, mx < .22 ? 1 : 0];
+}
+
+function readForm(img, g, w, h, q, once, K) {
+  let C = qrC;
+  if (!C) {
+    let r = null;
+    try { r = jsQR(img.data, w, h); } catch (e) { r = null; }
+    if (r && r.data.indexOf('OMR1|') == 0) {
+      const p = parse(r.data);
+      if (p) { C = qrC = p; qloc = r.location; }
+    } else if (!once && ++qt < 6) {
+      stat('Kilitlendi — QR kod okunuyor…', 'var(--am)');
+      return;
+    } else {
+      C = S;
+    }
+  }
+  if (!C) C = S;
+  if (C !== S && C.uid && C.uid !== S.id && !IGN[C.uid]) return mism(C);
+
+  qt = 0;
+  const Fp = FID.slice(0, 4), Pp = q.slice(), H0 = hom(Fp, Pp);
+  if (!H0) {
+    stat('Köşe noktaları hizalanamadı — formu düz tutun', 'var(--am)');
+    return;
+  }
+  FID.slice(4).forEach(f => {
+    const [a, b] = mp(H0, f[0], f[1]);
+    let best = null, bd = 1e9;
+    K.forEach(c => {
+      const d = Math.hypot(c.x - a, c.y - b);
+      if (d < bd) { bd = d; best = c; }
+    });
+    if (best && bd < .04 * w) {
+      Fp.push(f);
+      Pp.push([best.x, best.y]);
+    }
+  });
+  const H = hom(Fp, Pp) || H0;
+  const sc = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) / 186;
+  const { it } = lay(C);
+  const px = (x, y) => {
+    x = Math.round(x);
+    y = Math.round(y);
+    return x < 0 || y < 0 || x >= w || y >= h ? 255 : g[y * w + x];
+  };
+  it.forEach(b => {
+    const [p, r] = mp(H, b.x, b.y), rp = .52 * b.r * sc;
+    b.px = p;
+    b.py = r;
+    let s = 0, n = 0;
+    for (let a = -2; a <= 2; a++) {
+      for (let c = -2; c <= 2; c++) {
+        if (a * a + c * c > 5) continue;
+        s += px(p + a * rp / 2, r + c * rp / 2);
+        n++;
+      }
+    }
+    b.m = s / n;
+  });
+  const ms = it.map(b => b.m).sort((a, b) => a - b);
+  const paper = ms[Math.floor(ms.length * .9)] || 255;
+  it.forEach(b => b.d = Math.max(0, (paper - b.m) / paper));
+
+  const ids = [], ans = C.courses.map(c => Array.from({ length: c.q }, () => []));
+  for (let c = 0; c < C.idCols; c++) {
+    ids.push(pick(it.filter(b => b.k == 'i' && b.c == c).sort((a, b) => a.y - b.y).map(b => b.d)));
+  }
+  C.courses.forEach((co, ci) => {
+    for (let k = 0; k < co.q; k++) {
+      ans[ci][k] = pick(it.filter(b => b.k == 'q' && b.ci == ci && b.q == k).sort((a, b) => a.o - b.o).map(b => b.d));
+    }
+  });
+
+  cur = { C, ids, ans, img, q, it, sc };
+  const bad = ids.concat(...ans).filter(x => x[1] == 2).length;
+  paused = true;
+  stat(bad ? `Okundu — ${bad} belirsiz işaret var, kontrol edin` : 'Okundu ✓ — kontrol edip onaylayın', bad ? 'var(--am)' : 'var(--ac)');
+  rv();
+}
+
+const roster = () => {
+  const m = {};
+  (S.roster || '').split('\n').forEach(l => {
+    const a = l.trim().match(/^(\d+)[\s;,]+(.+)$/);
+    if (a) m[+a[1]] = a[2].trim();
+  });
+  return m;
+};
+const idStr = ids => ids.map(x => x[0] >= 0 ? x[0] : x[0] == -2 ? '*' : '?').join('');
+const who = ids => {
+  const n = idStr(ids);
+  return [n, /^\d+$/.test(n) ? roster()[+n] || null : null];
+};
+const nameTag = (no, ad) => !(S.roster || '').trim() ? '' : ad
+  ? `<span style="color:var(--gl);font-weight:700">→ ${esc(ad)}</span>`
+  : `<span class=warn>→ ${/^\d+$/.test(no) ? 'listede yok' : 'numara eksik'}</span>`;
+
+function paint() {
+  if (!cur || !cur.img) return;
+  cx.putImageData(cur.img, 0, 0);
+  cx.strokeStyle = '#2ecc71';
+  cx.lineWidth = 5;
+  cx.beginPath();
+  [0, 1, 3, 2, 0].forEach((k, i) => i ? cx.lineTo(...cur.q[k]) : cx.moveTo(...cur.q[k]));
+  cx.stroke();
+
+  const dot = (b, s) => {
+    if (!b) return;
+    const r = Math.max(4, .7 * b.r * cur.sc);
+    cx.beginPath();
+    cx.arc(b.px, b.py, r, 0, 7);
+    cx.fillStyle = '#ffd23f';
+    cx.fill();
+    cx.lineWidth = 2;
+    cx.strokeStyle = s == 2 ? '#ff3b30' : s == 1 ? '#ff9500' : '#222';
+    cx.stroke();
+  };
+
+  cur.ids.forEach((x, j) => {
+    if (x[0] < 0) return;
+    const col = cur.it.filter(b => b.k == 'i' && b.c == j).sort((a, b) => a.y - b.y);
+    dot(col[x[0]], x[1]);
+  });
+  cur.ans.forEach((a, i) => a.forEach((x, q) => {
+    if (x[0] < 0) return;
+    const opts = cur.it.filter(b => b.k == 'q' && b.ci == i && b.q == q).sort((a, b) => a.o - b.o);
+    dot(opts[x[0]], x[1]);
+  }));
+}
+
+function rv() {
+  const { C, ids, ans } = cur;
+  const cell = (x, i, j, o) => `<button class="c s${x[1] || 0}" data-i=${i} data-j=${j} data-o=${o}>${x[0] >= 0 ? (o == 10 ? x[0] : L5[x[0]]) : x[0] == -2 ? '*' : '·'}</button>`;
+  const [no, ad] = who(ids);
+  let s = `<p><b>Öğrenci no</b> ${nameTag(no, ad)}</p><div class=g>${ids.map((x, j) => cell(x, -1, j, 10)).join('')}</div>`;
+  C.courses.forEach((co, i) => {
+    s += `<p><b>${esc(co.n)}</b></p><div class=g>` + ans[i].map((x, j) => `<span class=qn>${j + 1}</span>` + cell(x, i, j, co.o)).join('') + '</div>';
+  });
+  $('rv').innerHTML = s + `<p class=mu>🟡 işaretlenen · turuncu halka: silik veya çoklu işaret (en koyu seçildi) · kırmızı halka: iki şık neredeyse eşit, kontrol edin · düzeltmek için hücreye dokunun</p><div class=g><button class=pri id=ok>${cur.ei != null ? '✓ Kaydet' : '✓ Onayla ve sıradaki'}</button><button id=rt2>${cur.ei != null ? 'İptal' : '↺ Tekrar dene'}</button></div>`;
+  paint();
+}
+
+$('rv').onclick = e => {
+  const t = e.target;
+  if (t.dataset.d) {
+    if (t.dataset.d == 'cn') { rv(); return; }
+    return ok(t.dataset.d);
+  }
+  if (t.id == 'ok') return ok();
+  if (t.id == 'rt2') return resume();
+  if (!t.dataset.o) return;
+  const i = +t.dataset.i, j = +t.dataset.j, o = +t.dataset.o;
+  const x = i < 0 ? cur.ids[j] : cur.ans[i][j];
+  x[0] = x[0] + 1 >= o ? -1 : x[0] + 1;
+  x[1] = 0;
+  rv();
+};
+
+function resume() {
+  cur = null; qrC = null; qloc = null; stab = 0; prev = null; paused = false;
+  $('rv').innerHTML = '';
+  $('mm').innerHTML = '';
+  if (!run && !V.srcObject) stat('Görüntü yükleyin veya kamerayı açın.');
+  else stat('Sıradaki formu çerçeveye alın');
+}
+
+function rec() {
+  const { C, ids, ans } = cur;
+  return {
+    no: idStr(ids),
+    ad: who(ids)[1] || '',
+    t: Date.now(),
+    ders: C.courses.map((c, i) => ({
+      ad: c.n,
+      cevap: ans[i].map(x => x[0] >= 0 ? L5[x[0]] : x[0] == -2 ? '*' : '-').join('')
+    }))
+  };
+}
+
+function fin(ed) { save(); ra(); resume(); if (ed) tab('res'); }
+
+function ok(mode) {
+  const r = rec();
+  if (cur.ei != null) {
+    const o = S.res[cur.ei];
+    r.t = o.t;
+    r.et = Date.now();
+    S.res[cur.ei] = r;
+    return fin(1);
+  }
+  const i = /^\d+$/.test(r.no) ? S.res.findIndex(x => x.no == r.no) : -1;
+  if (i >= 0 && !mode) {
+    $('rv').insertAdjacentHTML('afterbegin', `<div class=mm><b>⚠ ${esc(r.no)} numaralı öğrenci bu sınavda zaten okunmuş</b> (${fd(S.res[i].t)}).<div class=g><button class=pri data-d=ow>Üzerine yaz</button><button data-d=nw>Yeni kayıt ekle</button><button data-d=cn>İptal</button></div></div>`);
+    return;
+  }
+  if (i >= 0 && mode == 'ow') S.res[i] = r;
+  else S.res.push(r);
+  fin();
+}
+
+function editRec(i) {
+  const r = S.res[i];
+  const ids = [...r.no].map(ch => /[0-9]/.test(ch) ? [+ch, 0] : ch == '*' ? [-2, 0] : [-1, 0]);
+  const ans = S.courses.map((co, k) => {
+    const s = (r.ders[k] || { cevap: '' }).cevap;
+    return Array.from({ length: co.q }, (_, j) => {
+      const ch = s[j];
+      return [ch && ch != '-' && ch != '*' ? L5.indexOf(ch) : ch == '*' ? -2 : -1, 0];
+    });
+  });
+  cur = { C: S, ids, ans, img: null, ei: i, q: null, it: [], sc: 1 };
+  paused = true;
+  qrC = null;
+  vmode(false);
+  cx.fillStyle = '#000';
+  cx.fillRect(0, 0, cv.width, cv.height);
+  stat('Kayıt düzenleniyor: ' + r.no, 'var(--gl)');
+  tab('scn');
+  rv();
+}
+
 /* ---------- kamera ---------- */
-let dgT = null, gotF = 0, cmode = 'v', ic = null, grabbing = false;
+let dgT = null, wdT = null, glT = null, gotF = 0, cmode = 'v', ic = null, grabbing = false;
+
+function ovl(w, h) {
+  if (!lock) {
+    const gh = h * .92, gw = gh * .707;
+    cx.setLineDash([14, 10]);
+    cx.strokeStyle = 'rgba(200,255,77,.55)';
+    cx.lineWidth = 3;
+    cx.strokeRect((w - gw) / 2, h * .04, gw, gh);
+    cx.setLineDash([]);
+  }
+  if (qrC && qloc) {
+    cx.strokeStyle = '#1fd6e0';
+    cx.lineWidth = 4;
+    cx.beginPath();
+    ['topLeftCorner', 'topRightCorner', 'bottomRightCorner', 'bottomLeftCorner', 'topLeftCorner']
+      .forEach((k, i) => i ? cx.lineTo(qloc[k].x, qloc[k].y) : cx.moveTo(qloc[k].x, qloc[k].y));
+    cx.stroke();
+  }
+  if (lock) {
+    cx.strokeStyle = stab >= 3 ? '#2ecc71' : '#f1c40f';
+    cx.lineWidth = 5;
+    cx.beginPath();
+    [0, 1, 3, 2, 0].forEach((k, i) => i ? cx.lineTo(...lock[k]) : cx.moveTo(...lock[k]));
+    cx.stroke();
+  }
+}
 
 async function cam() {
   stopCam();
@@ -199,7 +538,7 @@ async function cam() {
   stat('Kamera izni isteniyor…', 'var(--am)');
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    stat('Bu ortam canlı kamerayı desteklemiyor (HTTPS/localhost gerekli). "Fotoğraf çek ve oku" kullanın.', 'var(--wr)');
+    stat('Bu ortam canlı kamerayı desteklemiyor (HTTPS/localhost gerekli). "📸 Fotoğraf çek ve oku" düğmesini kullanın.', 'var(--wr)');
     return;
   }
 
@@ -222,11 +561,12 @@ async function cam() {
 
   if (!stream || !stream.getVideoTracks().length) {
     const code = err ? err.name : 'NoTrack';
-    stat(`Kamera açılamadı (${code}). İzinleri kontrol edin veya "Fotoğraf çek ve oku" kullanın.`, 'var(--wr)');
+    stat('Kamera açılamadı (' + code + '). Bu sayfada kamera izni engelli olabilir: sayfayı tarayıcıda doğrudan açın veya "📸 Fotoğraf çek ve oku" kullanın.', 'var(--wr)');
     return;
   }
 
-  const tr = stream.getVideoTracks()[0];
+  const s = stream;
+  const tr = s.getVideoTracks()[0];
   cmode = 'v';
   vmode(true);
   V.muted = true;
@@ -234,15 +574,17 @@ async function cam() {
   V.playsInline = true;
   V.setAttribute('playsinline', '');
   V.setAttribute('webkit-playsinline', '');
-  V.srcObject = stream;
+  V.srcObject = s;
 
   await new Promise(res => {
     if (V.readyState >= 1) return res();
     V.addEventListener('loadedmetadata', res, { once: true });
     setTimeout(res, 1500);
   });
+  if (stream !== s) return;
 
   try { await V.play(); } catch (_) {}
+  if (stream !== s) return;
 
   run = true;
   paused = false;
@@ -254,10 +596,13 @@ async function cam() {
   clearInterval(dgT);
   dgT = setInterval(() => {
     $('dg').textContent =
-      `Kamera: ${tr.label || '?'} · ${V.videoWidth}×${V.videoHeight} · hazır=${V.readyState} · mod=${cmode} · iz=${tr.muted ? 'sessiz' : 'canlı'}`;
+      'Kamera: ' + (tr.label || '?') + ' · ' + V.videoWidth + '×' + V.videoHeight +
+      ' · hazır=' + V.readyState + ' · t=' + V.currentTime.toFixed(1) +
+      ' · mod=' + cmode + ' · iz=' + (tr.muted ? 'sessiz' : 'canlı');
   }, 1000);
 
-  setTimeout(wd, 2500);
+  clearTimeout(wdT);
+  wdT = setTimeout(wd, 2500);
 }
 
 async function wd() {
@@ -278,7 +623,7 @@ async function wd() {
       ic = null;
     }
   }
-  stat('Kamera görüntüsü gelmiyor. "Fotoğraf çek ve oku" düğmesini kullanın.', 'var(--wr)');
+  stat('Kamera görüntüsü gelmiyor. "📸 Fotoğraf çek ve oku" düğmesini kullanın.', 'var(--wr)');
 }
 
 async function grabLoop() {
@@ -298,19 +643,24 @@ async function grabLoop() {
     } catch (_) {}
     grabbing = false;
   }
-  if (run && cmode === 'i') setTimeout(grabLoop, 200);
+  if (run && cmode === 'i') {
+    clearTimeout(glT);
+    glT = setTimeout(grabLoop, 200);
+  }
 }
 
 function stopCam() {
   run = false;
-  clearInterval(dgT);
-  dgT = null;
+  clearInterval(dgT); dgT = null;
+  clearTimeout(wdT); wdT = null;
+  clearTimeout(glT); glT = null;
   if (stream) {
     stream.getTracks().forEach(t => t.stop());
     stream = null;
   }
   V.srcObject = null;
   ic = null;
+  grabbing = false;
   vmode(false);
   $('dg').textContent = '';
 }
@@ -324,13 +674,269 @@ function loop(t) {
         if (ac.width !== w || ac.height !== h) { ac.width = w; ac.height = h; }
         if (!paused) {
           if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-          if (!gotF) { gotF = 1; stat(`Formu çerçeveye alın (${V.videoWidth}×${V.videoHeight})`); }
+          if (!gotF) { gotF = 1; stat('Formu çerçeveye alın (' + V.videoWidth + '×' + V.videoHeight + ')'); }
           if (t - lastT > 220) { ax.drawImage(V, 0, 0, w, h); lastT = t; analyze(false); }
           if (!paused) { cx.clearRect(0, 0, w, h); ovl(w, h); }
         }
       }
     } catch (e) {
       stat('Hata: ' + e.message, 'var(--wr)');
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+$('go').onclick = () => {
+  if (S.arch) return stat('Arşivdeki sınava okuma yapılamaz — önce arşivden çıkarın.', 'var(--wr)');
+  cam();
+};
+
+$('fi').onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  if (S.arch) {
+    stat('Arşivdeki sınava okuma yapılamaz — önce arşivden çıkarın.', 'var(--wr)');
+    e.target.value = '';
+    return;
+  }
+  stopCam();
+  const im = new Image();
+  const url = URL.createObjectURL(f);
+  im.onload = () => {
+    const w = 960, h = Math.round(w * im.height / im.width);
+    ac.width = cv.width = w;
+    ac.height = cv.height = h;
+    ax.drawImage(im, 0, 0, w, h);
+    cx.drawImage(ac, 0, 0);
+    vmode(false);
+    paused = false;
+    qrC = null;
+    analyze(true);
+    if (!paused && !lock) stat('Dört köşe karesi bulunamadı — formu tam ve düz çekin', 'var(--wr)');
+    if (!paused && lock) {
+      cx.strokeStyle = '#2ecc71';
+      cx.lineWidth = 5;
+      cx.beginPath();
+      [0, 1, 3, 2, 0].forEach((k, i) => i ? cx.lineTo(...lock[k]) : cx.moveTo(...lock[k]));
+      cx.stroke();
+    }
+    URL.revokeObjectURL(url);
+  };
+  im.onerror = () => {
+    URL.revokeObjectURL(url);
+    stat('Görüntü dosyası açılamadı.', 'var(--wr)');
+  };
+  im.src = url;
+  e.target.value = '';
+};
+
+if ($('fc')) $('fc').onchange = $('fi').onchange;
+
+/* ---------- sonuçlar ---------- */
+function score(r) {
+  const k = S.key.toUpperCase().replace(/[^A-F]/g, '');
+  if (!k) return '';
+  let d = 0, y = 0, b = 0, i = 0;
+  r.ders.forEach(c => [...c.cevap].forEach(a => {
+    const t = k[i++];
+    if (!t) return;
+    if (a == '-') b++;
+    else if (a == t) d++;
+    else y++;
+  }));
+  return [d, y, b];
+}
+
+function rres() {
+  const rows = S.res.map((r, i) => {
+    const s = score(r);
+    return `<tr><td>${i + 1}</td><td>${esc(r.no)}</td><td>${esc(r.ad || '')}</td><td>${s ? s.join(' / ') : ''}</td><td>${fd(r.t)}</td><td><button data-e=${i}>✎</button> <button data-r=${i}>🗑</button></td></tr>`;
+  }).join('');
+  $('rt').innerHTML = `<p class=mu><b>${esc(S.name)}</b> — ${S.res.length} kâğıt okundu. Doğru / Yanlış / Boş cevap anahtarı girildiyse hesaplanır.</p><table><tr><th>#</th><th>No</th><th>Ad Soyad</th><th>D / Y / B</th><th>Zaman</th><th></th></tr>${rows}</table>`;
+}
+
+const csv = () => {
+  const cs = S.res.length ? S.res[0].ders.map(d => d.ad) : [];
+  return ['ogrenci_no,ad_soyad,zaman,' + cs.map(c => '"' + c.replace(/"/g, '""') + '"').join(',')]
+    .concat(S.res.map(r => r.no + ',"' + (r.ad || '').replace(/"/g, '""') + '",' + new Date(r.t || 0).toISOString() + ',' + r.ders.map(d => d.cevap).join(',')))
+    .join('\n');
+};
+
+$('ecsv').onclick = () => $('out').value = csv();
+$('ejs').onclick = () => $('out').value = JSON.stringify({ sinav_id: S.id, sinav: S.name, anahtar: S.key, sonuclar: S.res }, null, 1);
+$('cp').onclick = async () => {
+  const o = $('out');
+  if (!o.value) o.value = csv();
+  try { await navigator.clipboard.writeText(o.value); }
+  catch (e) { o.select(); try { document.execCommand('copy'); } catch (_) {} }
+};
+$('clr').onclick = () => {
+  if ($('clr').dataset.s) {
+    S.res = [];
+    save();
+    rres();
+    $('clr').textContent = 'Tümünü sil';
+    delete $('clr').dataset.s;
+  } else {
+    $('clr').dataset.s = 1;
+    $('clr').textContent = 'Emin misiniz? Tekrar dokunun';
+  }
+};
+$('csvg').onclick = async () => {
+  try { await navigator.clipboard.writeText(SVGT); } catch (e) {}
+};
+
+(() => {
+  const f = $('ff'), r = Math.random;
+  for (let k = 0; k < 22; k++) {
+    const i = document.createElement('i'), z = i.style;
+    if (k % 4 == 0) i.className = 'b';
+    z.left = r() * 100 + '%';
+    z.top = r() * 100 + '%';
+    z.setProperty('--x', (r() * 120 - 60) + 'px');
+    z.setProperty('--y', (r() * 120 - 60) + 'px');
+    z.setProperty('--d', (7 + r() * 8) + 's');
+    z.setProperty('--b', (3 + r() * 4) + 's');
+    z.animationDelay = (-r() * 10) + 's';
+    f.appendChild(i);
+  }
+})();
+
+const fd = t => new Date(t || 0).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
+let MM = null, showArch = false;
+const IGN = {};
+
+function ra() {
+  $('act').innerHTML = `${S.arch ? 'Görüntülenen (arşiv)' : 'Aktif sınav'}: <b>${esc(S.name)}</b> · ${S.res.length} kâğıt okundu`;
+}
+
+function act(id, t, keep) {
+  S = DB.exams.find(e => e.id == id);
+  if (!keep) S.arch = false;
+  DB.active = id;
+  save();
+  qrC = null; cur = null; paused = false;
+  $('rv').innerHTML = '';
+  $('mm').innerHTML = '';
+  rc();
+  if (t == 'frm') rf();
+  tab(t);
+}
+
+function rex() {
+  const L = DB.exams.filter(e => showArch ? e.arch : !e.arch);
+  $('el').innerHTML = L.map(e => {
+    const st = e.arch ? 'Arşivde' : e.id == S.id ? 'Aktif' : e.res.length ? 'Okuma sürüyor' : e.formed ? 'Form hazır' : 'Taslak';
+    const nq = e.courses.reduce((a, c) => a + c.q, 0);
+    return `<div class='ex${e.id == S.id ? ' act' : ''}'><div><b>${esc(e.name)}</b><span class=bd>${st}</span></div><div class=mu>${new Date(e.date).toLocaleDateString('tr-TR')} · ${e.courses.map(c => esc(c.n) + ' ' + c.q + '/' + c.o + 'ş').join(' · ')} · toplam ${nq} soru · ${e.idCols} haneli no</div><div class=mu>${e.res.length} kâğıt okundu</div><div class=g>${e.arch ? `<button class=pri data-x=rs data-i=${e.id}>Sonuçlar</button><button data-x=ua data-i=${e.id}>Arşivden çıkar</button><button data-x=dl data-i=${e.id}>Sil</button>` : `<button class=pri data-x=op data-i=${e.id}>Aç / Oku</button><button data-x=ed data-i=${e.id}>Düzenle</button><button data-x=fm data-i=${e.id}>Form</button><button data-x=cp data-i=${e.id}>Kopyala</button><button data-x=rs data-i=${e.id}>Sonuçlar</button><button data-x=ar data-i=${e.id}>Arşivle</button><button data-x=dl data-i=${e.id}>Sil</button>`}</div></div>`;
+  }).join('') || '<p class=mu>Bu listede sınav yok.</p>';
+  $('sa').textContent = showArch ? 'Aktif sınavlara dön' : 'Arşivi göster';
+}
+
+function cop(id) {
+  const o = DB.exams.find(e => e.id == id);
+  DB.exams.push(mkEx({ name: o.name + ' (kopya)', idCols: o.idCols, key: o.key, roster: o.roster, courses: JSON.parse(JSON.stringify(o.courses)) }));
+  save();
+  rex();
+}
+
+function arc(id, v) {
+  const e = DB.exams.find(x => x.id == id);
+  e.arch = v;
+  if (v && S.id == id) {
+    let n = DB.exams.find(x => !x.arch);
+    if (!n) { n = mkEx(); DB.exams.push(n); }
+    S = n; DB.active = n.id; rc();
+  }
+  save(); rex(); ra();
+}
+
+let DQ = null;
+function askDel(id) {
+  const e = DB.exams.find(x => x.id == id);
+  if (!e) return;
+  DQ = id;
+  $('dq').innerHTML = `<div class=mm><b>«${esc(e.name)}» sınavı silinsin mi?</b> ${e.res.length} okunmuş kâğıt da silinir, geri alınamaz.<div class=g><button class=pri data-q=y>Evet, sil</button><button data-q=n>Vazgeç</button></div></div>`;
+  $('dq').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+$('dq').onclick = e => {
+  const q = e.target.dataset.q;
+  if (!q) return;
+  const id = DQ; DQ = null; $('dq').innerHTML = '';
+  if (q == 'y' && id) del(id);
+};
+
+function del(id) {
+  DB.exams = DB.exams.filter(e => e.id != id);
+  if (!DB.exams.length) DB.exams.push(mkEx());
+  if (S.id == id) { S = DB.exams.find(e => !e.arch) || DB.exams[0]; DB.active = S.id; rc(); }
+  save(); rex(); ra();
+}
+
+function mism(C) {
+  paused = true;
+  MM = C;
+  cx.drawImage(ac, 0, 0);
+  const ex = DB.exams.find(e => e.id == C.uid);
+  $('mm').innerHTML = `<div class=mm><b>⚠ Bu optik form «${esc(ex ? ex.name : C.name)}» sınavına ait.</b> Aktif sınav: «${esc(S.name)}». İlgili sınava geçilsin mi?<div class=g><button class=pri data-m=sw>${ex ? 'İlgili sınava geç' : 'Sınav olarak içe aktar ve geç'}</button><button data-m=ig>Yine de «${esc(S.name)}» sınavına oku</button><button data-m=cn>Vazgeç</button></div></div>`;
+  stat('Farklı sınava ait form!', 'var(--wr)');
+}
+
+$('nw').onclick = () => {
+  const e = mkEx({ name: 'Yeni Sınav ' + (DB.exams.length + 1) });
+  DB.exams.push(e);
+  act(e.id, 'cfg');
+};
+$('sa').onclick = () => { showArch = !showArch; rex(); };
+$('el').onclick = e => {
+  const b = e.target, i = b.dataset.i, x = b.dataset.x;
+  if (!x) return;
+  if (x == 'op') act(i, 'scn');
+  if (x == 'ed') act(i, 'cfg');
+  if (x == 'fm') act(i, 'frm');
+  if (x == 'cp') cop(i);
+  if (x == 'ar') arc(i, true);
+  if (x == 'ua') arc(i, false);
+  if (x == 'rs') act(i, 'res', 1);
+  if (x == 'dl') askDel(i);
+};
+$('mm').onclick = e => {
+  const m = e.target.dataset.m;
+  if (!m) return;
+  if (m == 'sw') {
+    let ex = DB.exams.find(x => x.id == MM.uid);
+    if (!ex) { ex = mkEx({ id: MM.uid, name: MM.name, idCols: MM.idCols, courses: MM.courses, formed: true }); DB.exams.push(ex); }
+    act(ex.id, 'scn');
+    stat('Aktif sınav: ' + S.name + ' — formu çerçeveye alın');
+    if (!run) analyze(true);
+  }
+  if (m == 'ig') {
+    IGN[MM.uid] = 1;
+    $('mm').innerHTML = '';
+    paused = false;
+    stat('Okunuyor…');
+    if (!run) analyze(true);
+  }
+  if (m == 'cn') {
+    resume();
+    lastT = performance.now() + 3000;
+  }
+};
+$('rt').onclick = e => {
+  const t = e.target;
+  if (t.dataset.e != null && t.dataset.e !== '') return editRec(+t.dataset.e);
+  if (t.dataset.r != null && t.dataset.r !== '') {
+    if (t.dataset.s) { S.res.splice(+t.dataset.r, 1); save(); rres(); ra(); }
+    else { t.dataset.s = 1; t.textContent = 'Emin?'; }
+  }
+};
+
+vmode(false);
+rc();
+rex();
+ra();
+</script></body></html>
     }
   }
   requestAnimationFrame(loop);

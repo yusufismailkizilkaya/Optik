@@ -392,6 +392,22 @@ function readForm(img, g, w, h, q, once, K) {
   stat(bad ? `Okundu — ${bad} belirsiz işaret var, kontrol edin` : 'Okundu ✓ — kontrol edip onaylayın', bad ? 'var(--am)' : 'var(--ac)');
   rv();
 }
+  const roster = () => {
+  const m = {};
+  (S.roster || '').split('\n').forEach(l => {
+    const a = l.trim().match(/^(\d+)[\s;,]+(.+)$/);
+    if (a) m[+a[1]] = a[2].trim();
+  });
+  return m;
+};
+const idStr = ids => ids.map(x => x[0] >= 0 ? x[0] : x[0] == -2 ? '*' : '?').join('');
+const who = ids => {
+  const n = idStr(ids);
+  return [n, /^\d+$/.test(n) ? roster()[+n] || null : null];
+};
+const nameTag = (no, ad) => !(S.roster || '').trim() ? '' : ad
+  ? `<span style="color:var(--gl);font-weight:700">→ ${esc(ad)}</span>`
+  : `<span class=warn>→ ${/^\d+$/.test(no) ? 'listede yok' : 'numara eksik'}</span>`;
 
 function paint() {
   if (!cur || !cur.img) return;

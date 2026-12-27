@@ -52,7 +52,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--bd
 
 <section id="scn">
 <div id="mm"></div><div class="cvw"><canvas id="cv" width="960" height="720"></canvas><video id="vid" playsinline muted autoplay></video></div>
-<div id="st">Kamerayı başlatın veya görüntü yükleyin.</div><div id="dg" class="mu" style="font-size:11px;word-break:break-all"></div>
+<div id="st">Kamerayı başlatın veya görüntü yükleyin.</div><div id="dg" class="mu" style="font-size:11px;word-break:break-all"></div><canvas id="qdbg" style="display:none;width:120px;border:1px solid var(--bd);margin:4px 0"></canvas>
 <div class="g"><button class="pri" id="go">📷 Canlı kamera</button><label class="btn">📸 Fotoğraf çek ve oku<input type="file" id="fc" accept="image/*" capture="environment" style="display:none"></label><label style="margin:0"><button onclick="this.nextElementSibling.click()">🖼 Görüntü yükle</button><input type="file" id="fi" accept="image/*" style="display:none"></label><button id="snd">🔊 Ses: açık</button></div>
 <div class="g"><label style="display:flex;gap:8px;align-items:center;margin:0;font-size:13px;color:var(--fg)"><input type="checkbox" id="auto" style="width:auto"> Temiz okumayı otomatik kaydet ve sıradaki kâğıda geç</label></div>
 <div id="rv"></div>
@@ -177,6 +177,27 @@ function beep(k) {
     if (navigator.vibrate) navigator.vibrate(k === 'warn' ? [90, 60, 90] : k === 'ok' ? 60 : 30);
   } catch (_) {}
 }
+let BD = null, bdBusy = false;
+try { if ('BarcodeDetector' in window) BD = new BarcodeDetector({ formats: ['qr_code'] }); } catch (_) { BD = null; }
+async function bdTry(src, k) {
+  if (!BD || bdBusy || qrC) return;
+  bdBusy = true;
+  try {
+    const res = await BD.detect(src);
+    for (const b of res) {
+      if (qrC || !b.rawValue || b.rawValue.indexOf('OMR1|') != 0) continue;
+      const p = parse(b.rawValue);
+      if (!p) continue;
+      qrC = p;
+      const c = b.cornerPoints;
+      if (c && c.length === 4) qloc = { topLeftCorner: { x: c[0].x * k, y: c[0].y * k }, topRightCorner: { x: c[1].x * k, y: c[1].y * k }, bottomRightCorner: { x: c[2].x * k, y: c[2].y * k }, bottomLeftCorner: { x: c[3].x * k, y: c[3].y * k } };
+      DBG.log('QR: tarayıcı çözümleyici ✓ «' + p.name + '»', 'ok');
+      $('mm').innerHTML = '';
+      if (qrC.uid && qrC.uid !== S.id && !IGN[qrC.uid]) mism(qrC);
+    }
+  } catch (e) { DBG.log('BarcodeDetector hata: ' + e.name, 'warn'); }
+  bdBusy = false;
+}
 const autoOn = () => { const c = $('auto'); return !!(c && c.checked); };
 const stat = (t, c) => { $('st').textContent = t; $('st').style.color = c || ''; };
 
@@ -280,6 +301,7 @@ function analyze(once) {
   const w = ac.width, h = ac.height, img = ax.getImageData(0, 0, w, h), d = img.data, g = new Uint8Array(w * h);
   for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
 
+  if (!qrC && !waitGap && BD && !bdBusy) bdTry(ac, 1);
   if (!qrC && !waitGap && (once || (qtick++ & 1) == 0)) {
     try {
       const r = jsQR(d, w, h, { inversionAttempts: 'dontInvert' });
@@ -348,129 +370,103 @@ function pick(ds) {
   return [mi, mx < .22 ? 1 : 0];
 }
 
-function readQrWarped(img, w, h, H, fx0, fy0, sx, sy, WW, WH) {
-  const d = img.data;
-  const h0 = H[0], h1 = H[1], h2 = H[2], h3 = H[3], h4 = H[4], h5 = H[5], h6 = H[6], h7 = H[7];
-
-  // Sağ üst QR bölgesi (kenar payıyla)
-  const u0 = 0.48, u1 = 1.00, v0 = 0.00, v1 = 0.36;
-  const cW = Math.max(64, Math.round((u1 - u0) * WW));
-  const cH = Math.max(64, Math.round((v1 - v0) * WH));
-  const pad = 16, qW = cW + pad * 2, qH = cH + pad * 2;
-
-  const qg = new Uint8Array(cW * cH);
-  const hist = new Int32Array(256);
-
+function readQrWarped(img, w, h, H) {
+  const d = img.data, PPM = 8, X0 = 144, Y0 = 20, cW = 50 * PPM, cH = 50 * PPM, pad = 24;
+  const qg = new Uint8Array(cW * cH), hist = new Int32Array(256);
   for (let cy = 0; cy < cH; cy++) {
-    const Y = fy0 + (v0 + (cy / cH) * (v1 - v0)) * sy;
-    const h1Y = h1 * Y + h2, h4Y = h4 * Y + h5, h7Y = h7 * Y + 1;
-    const rowOff = cy * cW;
     for (let cx0 = 0; cx0 < cW; cx0++) {
-      const X = fx0 + (u0 + (cx0 / cW) * (u1 - u0)) * sx;
-      const div = h6 * X + h7Y;
+      const [sxp, syp] = mp(H, X0 + cx0 / PPM, Y0 + cy / PPM);
       let lv = 255;
-      if (Math.abs(div) > 1e-12) {
-        const srcX = (h0 * X + h1Y) / div;
-        const srcY = (h3 * X + h4Y) / div;
-        const ix = Math.floor(srcX), iy = Math.floor(srcY);
-        if (ix >= 0 && iy >= 0 && ix < w - 1 && iy < h - 1) {
-          const fx = srcX - ix, fy = srcY - iy;
-          const i00 = (iy * w + ix) * 4, i10 = i00 + 4, i01 = i00 + w * 4, i11 = i01 + 4;
-          const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
-          const r0 = d[i00] * w00 + d[i10] * w10 + d[i01] * w01 + d[i11] * w11;
-          const g0 = d[i00 + 1] * w00 + d[i10 + 1] * w10 + d[i01 + 1] * w01 + d[i11 + 1] * w11;
-          const b0 = d[i00 + 2] * w00 + d[i10 + 2] * w10 + d[i01 + 2] * w01 + d[i11 + 2] * w11;
-          lv = (r0 * 64 + g0 * 128 + b0 * 64) >> 8;
-        }
+      const ix = Math.floor(sxp), iy = Math.floor(syp);
+      if (ix >= 0 && iy >= 0 && ix < w - 1 && iy < h - 1) {
+        const fx = sxp - ix, fy = syp - iy;
+        const i00 = (iy * w + ix) * 4, i10 = i00 + 4, i01 = i00 + w * 4, i11 = i01 + 4;
+        const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+        const r0 = d[i00] * w00 + d[i10] * w10 + d[i01] * w01 + d[i11] * w11;
+        const g0 = d[i00 + 1] * w00 + d[i10 + 1] * w10 + d[i01 + 1] * w01 + d[i11 + 1] * w11;
+        const b0 = d[i00 + 2] * w00 + d[i10 + 2] * w10 + d[i01 + 2] * w01 + d[i11 + 2] * w11;
+        lv = (r0 * 64 + g0 * 128 + b0 * 64) >> 8;
       }
-      qg[rowOff + cx0] = lv;
+      qg[cy * cW + cx0] = lv;
       hist[lv]++;
     }
   }
-
-  const pct = f => {
-    let sum = 0, tgt = qg.length * f;
-    for (let v = 0; v < 256; v++) { sum += hist[v]; if (sum >= tgt) return v; }
-    return 255;
-  };
-  const pLo = pct(0.05), pHi = pct(0.95), span = Math.max(20, pHi - pLo);
-
+  const pct = f => { let sum = 0, tgt = qg.length * f; for (let v = 0; v < 256; v++) { sum += hist[v]; if (sum >= tgt) return v; } return 255; };
+  const pLo = pct(0.03), pHi = pct(0.97), span = Math.max(20, pHi - pLo);
   const qs = new Uint8Array(cW * cH);
-  const qrData = new Uint8ClampedArray(qW * qH * 4);
-  qrData.fill(255); // beyaz sessiz bölge (quiet zone)
+  for (let i = 0; i < qs.length; i++) { const v = Math.round((qg[i] - pLo) * 255 / span); qs[i] = v < 0 ? 0 : v > 255 ? 255 : v; }
 
-  // Geçiş 1: Kontrast açılmış düz QR
-  for (let cy = 0; cy < cH; cy++) {
-    const sr = cy * cW, dr = (cy + pad) * qW + pad;
-    for (let cx0 = 0; cx0 < cW; cx0++) {
-      let v = Math.round((qg[sr + cx0] - pLo) * 255 / span);
-      if (v < 0) v = 0; else if (v > 255) v = 255;
-      qs[sr + cx0] = v;
-      const p = (dr + cx0) * 4;
-      qrData[p] = qrData[p + 1] = qrData[p + 2] = v;
+  const blur3 = (a, W, Hh) => {
+    const o = new Uint8Array(W * Hh);
+    for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+      let sum = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= Hh) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; sum += a[yy * W + xx]; n++; } }
+      o[y * W + x] = sum / n;
     }
-  }
-
-  const mapLoc = loc => {
-    if (!loc) return null;
-    const mpPt = pt => {
-      const uu = u0 + ((pt.x - pad) / cW) * (u1 - u0);
-      const vv = v0 + ((pt.y - pad) / cH) * (v1 - v0);
-      const [ix, iy] = mp(H, fx0 + uu * sx, fy0 + vv * sy);
-      return { x: ix, y: iy };
-    };
-    return {
-      topLeftCorner: mpPt(loc.topLeftCorner),
-      topRightCorner: mpPt(loc.topRightCorner),
-      bottomRightCorner: mpPt(loc.bottomRightCorner),
-      bottomLeftCorner: mpPt(loc.bottomLeftCorner)
-    };
+    return o;
+  };
+  const down2 = (a, W, Hh) => {
+    const w2 = W >> 1, h2 = Hh >> 1, o = new Uint8Array(w2 * h2);
+    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) {
+      const p = 2 * y * W + 2 * x;
+      o[y * w2 + x] = (a[p] + a[p + 1] + a[p + W] + a[p + W + 1]) >> 2;
+    }
+    return { a: o, W: w2, Hh: h2 };
+  };
+  const adapt = (a, W, Hh, R, C) => {
+    const w1 = W + 1, II = new Int32Array(w1 * (Hh + 1)), o = new Uint8Array(W * Hh);
+    for (let y = 0; y < Hh; y++) { let rs = 0; for (let x = 0; x < W; x++) { rs += a[y * W + x]; II[(y + 1) * w1 + x + 1] = II[y * w1 + x + 1] + rs; } }
+    for (let y = 0; y < Hh; y++) {
+      const y0 = Math.max(0, y - R), y1 = Math.min(Hh, y + R + 1);
+      for (let x = 0; x < W; x++) {
+        const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R + 1);
+        const m = (II[y1 * w1 + x1] - II[y0 * w1 + x1] - II[y1 * w1 + x0] + II[y0 * w1 + x0]) / ((x1 - x0) * (y1 - y0));
+        o[y * W + x] = a[y * W + x] < m - C ? 0 : 255;
+      }
+    }
+    return o;
+  };
+  const tryJ = (a, W, Hh, ds, tag) => {
+    const PW = W + 2 * pad, PH = Hh + 2 * pad, rgba = new Uint8ClampedArray(PW * PH * 4);
+    rgba.fill(255);
+    for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+      const v = a[y * W + x], p = ((y + pad) * PW + x + pad) * 4;
+      rgba[p] = rgba[p + 1] = rgba[p + 2] = v;
+    }
+    let r = null;
+    try { r = jsQR(rgba, PW, PH, { inversionAttempts: 'dontInvert' }); } catch (_) {}
+    if (r && r.data && r.data.indexOf('OMR1|') == 0) {
+      const mapPt = pt => { const [ix, iy] = mp(H, X0 + ((pt.x - pad) * ds) / PPM, Y0 + ((pt.y - pad) * ds) / PPM); return { x: ix, y: iy }; };
+      const L = r.location;
+      return { data: r.data, mode: tag, loc: { topLeftCorner: mapPt(L.topLeftCorner), topRightCorner: mapPt(L.topRightCorner), bottomRightCorner: mapPt(L.bottomRightCorner), bottomLeftCorner: mapPt(L.bottomLeftCorner) } };
+    }
+    return null;
   };
 
-  try {
-    const r1 = jsQR(qrData, qW, qH, { inversionAttempts: 'dontInvert' });
-    if (r1 && r1.data && r1.data.indexOf('OMR1|') == 0) {
-      return { data: r1.data, loc: mapLoc(r1.location), mode: 'QR(düz)' };
-    }
-  } catch (_) {}
+  const qd = $('qdbg');
+  const show = () => {
+    if (!qd) return;
+    qd.width = cW; qd.height = cH;
+    const id = qd.getContext('2d').createImageData(cW, cH);
+    for (let i = 0; i < qs.length; i++) { id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = qs[i]; id.data[i * 4 + 3] = 255; }
+    qd.getContext('2d').putImageData(id, 0, 0);
+    qd.style.display = 'block';
+  };
 
-  // Geçiş 2: Adaptif siyah-beyaz (gölge / ekran parlaması için)
-  const w1 = cW + 1, II = new Int32Array(w1 * (cH + 1));
-  for (let y = 0; y < cH; y++) {
-    let rs = 0;
-    const sr = y * cW, ir = (y + 1) * w1, ip = y * w1;
-    for (let x = 0; x < cW; x++) {
-      rs += qs[sr + x];
-      II[ir + x + 1] = II[ip + x + 1] + rs;
-    }
-  }
-  const R = Math.max(8, Math.round(Math.min(cW, cH) * 0.08));
-  for (let y = 0; y < cH; y++) {
-    const y0 = Math.max(0, y - R), y1 = Math.min(cH, y + R + 1);
-    const sr = y * cW, dr = (y + pad) * qW + pad;
-    for (let x = 0; x < cW; x++) {
-      const x0 = Math.max(0, x - R), x1 = Math.min(cW, x + R + 1);
-      const m = (II[y1 * w1 + x1] - II[y0 * w1 + x1] - II[y1 * w1 + x0] + II[y0 * w1 + x0]) / ((x1 - x0) * (y1 - y0));
-      const bw = qs[sr + x] < m - 12 ? 0 : 255;
-      const p = (dr + x) * 4;
-      qrData[p] = qrData[p + 1] = qrData[p + 2] = bw;
-    }
-  }
+  let hit = tryJ(qs, cW, cH, 1, 'QR(düz)');
+  if (!hit) hit = tryJ(adapt(qs, cW, cH, 32, 10), cW, cH, 1, 'QR(bw-32/10)');
+  if (!hit) hit = tryJ(adapt(qs, cW, cH, 48, 18), cW, cH, 1, 'QR(bw-48/18)');
+  let bq = null;
+  if (!hit) { bq = blur3(qs, cW, cH); hit = tryJ(adapt(bq, cW, cH, 32, 8), cW, cH, 1, 'QR(blur-bw)'); }
+  let dn = null;
+  if (!hit) { dn = down2(qs, cW, cH); hit = tryJ(dn.a, dn.W, dn.Hh, 2, 'QR(yarı-boy)'); }
+  if (!hit && dn) hit = tryJ(adapt(dn.a, dn.W, dn.Hh, 16, 10), dn.W, dn.Hh, 2, 'QR(yarı-bw)');
+  if (hit) { if (qd) qd.style.display = 'none'; return hit; }
+  show();
   try {
-    const r2 = jsQR(qrData, qW, qH, { inversionAttempts: 'dontInvert' });
-    if (r2 && r2.data && r2.data.indexOf('OMR1|') == 0) {
-      return { data: r2.data, loc: mapLoc(r2.location), mode: 'QR(düz-bw)' };
-    }
+    const r3 = jsQR(d, w, h, { inversionAttempts: 'dontInvert' });
+    if (r3 && r3.data && r3.data.indexOf('OMR1|') == 0) return { data: r3.data, loc: r3.location, mode: 'QR(tam)' };
   } catch (_) {}
-
-  // Geçiş 3: Ham tam kare yedeği
-  try {
-    const r3 = jsQR(d, w, h);
-    if (r3 && r3.data && r3.data.indexOf('OMR1|') == 0) {
-      return { data: r3.data, loc: r3.location, mode: 'QR(tam)' };
-    }
-  } catch (_) {}
-
   return null;
 }
 
@@ -515,9 +511,11 @@ function readForm(img, g, w, h, q, once, K) {
     const qrHit = readQrWarped(img, w, h, H, fx0, fy0, sx, sy, WW, WH);
     if (qrHit) {
       const p = parse(qrHit.data);
-      if (p) { C = qrC = p; qloc = qrHit.loc; src = qrHit.mode; }
+      if (p) { C = qrC = p; qloc = qrHit.loc; src = qrHit.mode; DBG.log('QR ✓ ' + qrHit.mode + ' «' + p.name + '»', 'ok'); $('mm').innerHTML = ''; }
     }
     if (!C) {
+      DBG.log('QR(düzleştirilmiş) çözülemedi (kare=' + w + 'x' + h + ')', 'warn');
+      if (BD && !bdBusy && !qrC) bdTry(hc.width === w ? hc : ac, hc.width === w ? ac.width / w : 1);
       if (!qrForce) {
         if (!once && ++qt < 8) {
           stat('Kilitlendi — QR okunuyor…', 'var(--am)');
@@ -701,7 +699,7 @@ const nameTag = (no, ad) => !(S.roster || '').trim() ? '' : ad
 function paint() {
   if (!cur || !cur.img) return;
   if (cv.width !== cur.img.width || cv.height !== cur.img.height) { cv.width = cur.img.width; cv.height = cur.img.height; }
-  const LW = cur.img.width / 960;
+  const LW = cur.img.width / 800;
   cx.putImageData(cur.img, 0, 0);
   cx.strokeStyle = '#2ecc71';
   cx.lineWidth = 5 * LW;
@@ -1149,7 +1147,9 @@ async function cam(forcedId) {
   if (DBG.getGen() !== myGen) return;
 
   const tries = [];
-  const vc = id => ({ video: { deviceId: { exact: id }, width: { ideal: 1920 }, height: { ideal: 1920 }, frameRate: { ideal: 30 } }, audio: false });
+  const portrait = window.innerHeight >= window.innerWidth;
+  const rw = portrait ? 1080 : 1920, rh = portrait ? 1920 : 1080;
+  const vc = id => ({ video: { deviceId: { exact: id }, width: { ideal: rw }, height: { ideal: rh }, frameRate: { ideal: 30 } }, audio: false });
   if (forcedId) {
     const match = vids.find(d => d.deviceId === forcedId);
     tries.push({ id: forcedId, tag: match?.label || 'seçilen', c: vc(forcedId) });
@@ -1159,7 +1159,7 @@ async function cam(forcedId) {
       tries.push({ id: d.deviceId, tag: d.label || 'cam', c: vc(d.deviceId) });
     });
     if (!tries.length) {
-      tries.push({ id: '', tag: 'environment', c: { video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false } });
+      tries.push({ id: '', tag: 'environment', c: { video: { facingMode: 'environment', width: { ideal: rw }, height: { ideal: rh } }, audio: false } });
       tries.push({ id: '', tag: 'varsayılan', c: { video: true, audio: false } });
     }
   }
@@ -1310,7 +1310,7 @@ async function grabLoop() {
     grabbing = true;
     try {
       const b = await ic.grabFrame();
-      const w = 960, h = Math.round(w * b.height / b.width);
+      const w = 800, h = Math.round(w * b.height / b.width);
       if (ac.width !== w || ac.height !== h) { ac.width = w; ac.height = h; }
       if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
       ax.drawImage(b, 0, 0, w, h);
@@ -1352,7 +1352,7 @@ function loop(t) {
   if (cmode === 'v') {
     try {
       if (V.videoWidth && V.readyState >= 2) {
-        const w = 960, h = Math.round(w * V.videoHeight / V.videoWidth);
+        const w = 800, h = Math.round(w * V.videoHeight / V.videoWidth);
         if (ac.width !== w || ac.height !== h) { ac.width = w; ac.height = h; }
         if (!paused) {
           if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
@@ -1391,7 +1391,7 @@ $('fi').onchange = e => {
   stopCam();
   const im = new Image();
   const url = URL.createObjectURL(f);
-  im.onload = () => {
+  im.onload = async () => {
     const w = Math.min(1600, im.width), h = Math.round(w * im.height / im.width);
     ac.width = cv.width = w;
     ac.height = cv.height = h;
@@ -1400,6 +1400,7 @@ $('fi').onchange = e => {
     vmode(false);
     paused = false;
     qrC = null;
+    if (BD) await bdTry(ac, 1);
     analyze(true);
     if (!paused && !lock) stat('Dört köşe karesi bulunamadı — formu tam ve düz çekin', 'var(--wr)');
     if (!paused && lock) {

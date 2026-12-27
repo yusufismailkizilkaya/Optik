@@ -274,8 +274,8 @@ function pick(ds) {
   let mi = 0;
   ds.forEach((v, i) => { if (v > ds[mi]) mi = i; });
   const mx = ds[mi];
-  if (mx < .14) return [-1, 0];
-  const o = ds.filter((v, i) => i != mi && v > Math.max(.2, .55 * mx));
+  if (mx < .13) return [-1, 0];
+  const o = ds.filter((v, i) => i != mi && v > Math.max(.14, .50 * mx));
   if (o.length) {
     const sc = Math.max(...o);
     return [mi, mx >= 1.15 * sc ? 1 : 2];
@@ -283,27 +283,134 @@ function pick(ds) {
   return [mi, mx < .22 ? 1 : 0];
 }
 
-function readForm(img, g, w, h, q, once, K) {
-  let C = qrC;
-  let src = qrC ? 'QR(önbellek)' : '';
-  if (!C) {
-    let r = null;
-    try { r = jsQR(img.data, w, h); } catch (e) { r = null; }
-    if (r && r.data.indexOf('OMR1|') == 0) {
-      const p = parse(r.data);
-      if (p) { C = qrC = p; qloc = r.location; src = 'QR'; }
-    } else if (!once && ++qt < 6) {
-      stat('Kilitlendi — QR kod okunuyor…', 'var(--am)');
-      return;
-    } else {
-      C = S;
-      src = 'S(FALLBACK!)';
+function readQrWarped(img, w, h, H, fx0, fy0, sx, sy, WW, WH) {
+  const d = img.data;
+  const h0 = H[0], h1 = H[1], h2 = H[2], h3 = H[3], h4 = H[4], h5 = H[5], h6 = H[6], h7 = H[7];
+
+  // Sağ üst QR bölgesi (kenar payıyla)
+  const u0 = 0.48, u1 = 1.00, v0 = 0.00, v1 = 0.36;
+  const cW = Math.max(64, Math.round((u1 - u0) * WW));
+  const cH = Math.max(64, Math.round((v1 - v0) * WH));
+  const pad = 16, qW = cW + pad * 2, qH = cH + pad * 2;
+
+  const qg = new Uint8Array(cW * cH);
+  const hist = new Int32Array(256);
+
+  for (let cy = 0; cy < cH; cy++) {
+    const Y = fy0 + (v0 + (cy / cH) * (v1 - v0)) * sy;
+    const h1Y = h1 * Y + h2, h4Y = h4 * Y + h5, h7Y = h7 * Y + 1;
+    const rowOff = cy * cW;
+    for (let cx0 = 0; cx0 < cW; cx0++) {
+      const X = fx0 + (u0 + (cx0 / cW) * (u1 - u0)) * sx;
+      const div = h6 * X + h7Y;
+      let lv = 255;
+      if (Math.abs(div) > 1e-12) {
+        const srcX = (h0 * X + h1Y) / div;
+        const srcY = (h3 * X + h4Y) / div;
+        const ix = Math.floor(srcX), iy = Math.floor(srcY);
+        if (ix >= 0 && iy >= 0 && ix < w - 1 && iy < h - 1) {
+          const fx = srcX - ix, fy = srcY - iy;
+          const i00 = (iy * w + ix) * 4, i10 = i00 + 4, i01 = i00 + w * 4, i11 = i01 + 4;
+          const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+          const r0 = d[i00] * w00 + d[i10] * w10 + d[i01] * w01 + d[i11] * w11;
+          const g0 = d[i00 + 1] * w00 + d[i10 + 1] * w10 + d[i01 + 1] * w01 + d[i11 + 1] * w11;
+          const b0 = d[i00 + 2] * w00 + d[i10 + 2] * w10 + d[i01 + 2] * w01 + d[i11 + 2] * w11;
+          lv = (r0 * 64 + g0 * 128 + b0 * 64) >> 8;
+        }
+      }
+      qg[rowOff + cx0] = lv;
+      hist[lv]++;
     }
   }
-  if (!C) { C = S; src = 'S(boş)'; }
-  if (C !== S && C.uid && C.uid !== S.id && !IGN[C.uid]) return mism(C);
 
-  qt = 0;
+  const pct = f => {
+    let sum = 0, tgt = qg.length * f;
+    for (let v = 0; v < 256; v++) { sum += hist[v]; if (sum >= tgt) return v; }
+    return 255;
+  };
+  const pLo = pct(0.05), pHi = pct(0.95), span = Math.max(20, pHi - pLo);
+
+  const qs = new Uint8Array(cW * cH);
+  const qrData = new Uint8ClampedArray(qW * qH * 4);
+  qrData.fill(255); // beyaz sessiz bölge (quiet zone)
+
+  // Geçiş 1: Kontrast açılmış düz QR
+  for (let cy = 0; cy < cH; cy++) {
+    const sr = cy * cW, dr = (cy + pad) * qW + pad;
+    for (let cx0 = 0; cx0 < cW; cx0++) {
+      let v = Math.round((qg[sr + cx0] - pLo) * 255 / span);
+      if (v < 0) v = 0; else if (v > 255) v = 255;
+      qs[sr + cx0] = v;
+      const p = (dr + cx0) * 4;
+      qrData[p] = qrData[p + 1] = qrData[p + 2] = v;
+    }
+  }
+
+  const mapLoc = loc => {
+    if (!loc) return null;
+    const mpPt = pt => {
+      const uu = u0 + ((pt.x - pad) / cW) * (u1 - u0);
+      const vv = v0 + ((pt.y - pad) / cH) * (v1 - v0);
+      const [ix, iy] = mp(H, fx0 + uu * sx, fy0 + vv * sy);
+      return { x: ix, y: iy };
+    };
+    return {
+      topLeftCorner: mpPt(loc.topLeftCorner),
+      topRightCorner: mpPt(loc.topRightCorner),
+      bottomRightCorner: mpPt(loc.bottomRightCorner),
+      bottomLeftCorner: mpPt(loc.bottomLeftCorner)
+    };
+  };
+
+  try {
+    const r1 = jsQR(qrData, qW, qH, { inversionAttempts: 'dontInvert' });
+    if (r1 && r1.data && r1.data.indexOf('OMR1|') == 0) {
+      return { data: r1.data, loc: mapLoc(r1.location), mode: 'QR(düz)' };
+    }
+  } catch (_) {}
+
+  // Geçiş 2: Adaptif siyah-beyaz (gölge / ekran parlaması için)
+  const w1 = cW + 1, II = new Int32Array(w1 * (cH + 1));
+  for (let y = 0; y < cH; y++) {
+    let rs = 0;
+    const sr = y * cW, ir = (y + 1) * w1, ip = y * w1;
+    for (let x = 0; x < cW; x++) {
+      rs += qs[sr + x];
+      II[ir + x + 1] = II[ip + x + 1] + rs;
+    }
+  }
+  const R = Math.max(8, Math.round(Math.min(cW, cH) * 0.08));
+  for (let y = 0; y < cH; y++) {
+    const y0 = Math.max(0, y - R), y1 = Math.min(cH, y + R + 1);
+    const sr = y * cW, dr = (y + pad) * qW + pad;
+    for (let x = 0; x < cW; x++) {
+      const x0 = Math.max(0, x - R), x1 = Math.min(cW, x + R + 1);
+      const m = (II[y1 * w1 + x1] - II[y0 * w1 + x1] - II[y1 * w1 + x0] + II[y0 * w1 + x0]) / ((x1 - x0) * (y1 - y0));
+      const bw = qs[sr + x] < m - 12 ? 0 : 255;
+      const p = (dr + x) * 4;
+      qrData[p] = qrData[p + 1] = qrData[p + 2] = bw;
+    }
+  }
+  try {
+    const r2 = jsQR(qrData, qW, qH, { inversionAttempts: 'dontInvert' });
+    if (r2 && r2.data && r2.data.indexOf('OMR1|') == 0) {
+      return { data: r2.data, loc: mapLoc(r2.location), mode: 'QR(düz-bw)' };
+    }
+  } catch (_) {}
+
+  // Geçiş 3: Ham tam kare yedeği
+  try {
+    const r3 = jsQR(d, w, h);
+    if (r3 && r3.data && r3.data.indexOf('OMR1|') == 0) {
+      return { data: r3.data, loc: r3.location, mode: 'QR(tam)' };
+    }
+  } catch (_) {}
+
+  return null;
+}
+
+function readForm(img, g, w, h, q, once, K) {
+  // 1) Dış köşeler ve kenar karelerinden homografi (H)
   const Fp = FID.slice(0, 4), Pp = q.slice(), H0 = hom(Fp, Pp);
   if (!H0) {
     stat('Köşe noktaları hizalanamadı — formu düz tutun', 'var(--am)');
@@ -324,75 +431,173 @@ function readForm(img, g, w, h, q, once, K) {
     }
   });
   const H = hom(Fp, Pp) || H0;
-  const sc = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) / 186;
-  const { it } = lay(C);
-  const px = (x, y) => {
-    x = Math.round(x);
-    y = Math.round(y);
-    return x < 0 || y < 0 || x >= w || y >= h ? 255 : g[y * w + x];
+
+  const fx0 = FID[0][0], fy0 = FID[0][1];
+  const sx = FID[1][0] - fx0, sy = FID[2][1] - fy0;
+  if (Math.abs(sx) < 10 || Math.abs(sy) < 10) {
+    stat('Form koordinatları geçersiz.', 'var(--wr)');
+    return;
+  }
+  const pxPerMm = 4;
+  const WW = Math.min(900, Math.max(500, Math.round(Math.abs(sx) * pxPerMm)));
+  const WH = Math.round(WW * Math.abs(sy / sx));
+  const ppmX = WW / Math.abs(sx), ppmY = WH / Math.abs(sy);
+
+  // 2) QR kodu önce düzleştirilmiş sağ-üst bölgeden oku
+  let C = qrC;
+  let src = qrC ? 'QR(önbellek)' : '';
+  if (!C) {
+    const qrHit = readQrWarped(img, w, h, H, fx0, fy0, sx, sy, WW, WH);
+    if (qrHit) {
+      const p = parse(qrHit.data);
+      if (p) { C = qrC = p; qloc = qrHit.loc; src = qrHit.mode; }
+    }
+    if (!C) {
+      if (!once && ++qt < 6) {
+        stat('Kilitlendi — düzleştirilmiş QR okunuyor…', 'var(--am)');
+        return;
+      }
+      C = S;
+      src = 'S(FALLBACK!)';
+    }
+  }
+  if (!C) { C = S; src = 'S(boş)'; }
+  if (C !== S && C.uid && C.uid !== S.id && !IGN[C.uid]) return mism(C);
+  qt = 0;
+
+  // 3) Tüm formu düzleştir (kuşbakışı) — mavi ışıkta da kontrastı koruyan parlaklık
+  const d = img.data;
+  const wg = new Uint8Array(WW * WH);
+  const h0 = H[0], h1 = H[1], h2 = H[2], h3 = H[3], h4 = H[4], h5 = H[5], h6 = H[6], h7 = H[7];
+  for (let v = 0; v < WH; v++) {
+    const Y = fy0 + (v / WH) * sy;
+    const h1Y = h1 * Y + h2, h4Y = h4 * Y + h5, h7Y = h7 * Y + 1;
+    const rowOff = v * WW;
+    for (let u = 0; u < WW; u++) {
+      const X = fx0 + (u / WW) * sx;
+      const div = h6 * X + h7Y;
+      let lv = 255;
+      if (Math.abs(div) > 1e-12) {
+        const ix = Math.round((h0 * X + h1Y) / div);
+        const iy = Math.round((h3 * X + h4Y) / div);
+        if (ix >= 0 && iy >= 0 && ix < w && iy < h) {
+          const idx = (iy * w + ix) * 4;
+          lv = (d[idx] * 64 + d[idx + 1] * 128 + d[idx + 2] * 64) >> 8;
+        }
+      }
+      wg[rowOff + u] = lv;
+    }
+  }
+
+  // 4) Blok tabanlı yerel kâğıt parlaklık haritası (7 mm bloklarda 90. yüzdelik)
+  const BS = 28;
+  const gx = Math.ceil(WW / BS), gy = Math.ceil(WH / BS);
+  const bg = new Float32Array(gx * gy);
+  const h256 = new Int32Array(256);
+  let minBg = 255, maxBg = 0;
+  for (let by = 0; by < gy; by++) {
+    const y0 = by * BS, y1 = Math.min(WH, y0 + BS);
+    for (let bx = 0; bx < gx; bx++) {
+      const x0 = bx * BS, x1 = Math.min(WW, x0 + BS);
+      h256.fill(0);
+      let cnt = 0;
+      for (let y = y0; y < y1; y += 2) {
+        const ro = y * WW;
+        for (let x = x0; x < x1; x += 2) { h256[wg[ro + x]]++; cnt++; }
+      }
+      let sum = 0, tgt = cnt * 0.90, val = 255;
+      for (let k = 0; k < 256; k++) { sum += h256[k]; if (sum >= tgt) { val = k; break; } }
+      val = Math.max(20, val);
+      bg[by * gx + bx] = val;
+      if (val < minBg) minBg = val;
+      if (val > maxBg) maxBg = val;
+    }
+  }
+  const bgAt = (u, v) => {
+    const fx = Math.max(0, Math.min(gx - 1, u / BS - 0.5));
+    const fy = Math.max(0, Math.min(gy - 1, v / BS - 0.5));
+    const ix = gx > 1 ? Math.min(gx - 2, Math.floor(fx)) : 0;
+    const iy = gy > 1 ? Math.min(gy - 2, Math.floor(fy)) : 0;
+    const ix1 = gx > 1 ? ix + 1 : 0;
+    const iy1 = gy > 1 ? iy + 1 : 0;
+    const tx = fx - ix, ty = fy - iy;
+    const a = bg[iy * gx + ix], b0 = bg[iy * gx + ix1];
+    const c = bg[iy1 * gx + ix], d0 = bg[iy1 * gx + ix1];
+    return (a * (1 - tx) + b0 * tx) * (1 - ty) + (c * (1 - tx) + d0 * tx) * ty;
   };
 
+  // 5) Her baloncuğu düzleştirilmiş + gölgesi alınmış görüntüden örnekle
+  const sc = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) / Math.abs(sx);
+  const { it } = lay(C);
   it.forEach(b => {
-    const [p, r] = mp(H, b.x, b.y), rp = .52 * b.r * sc;
-    b.px = p;
-    b.py = r;
-    let s = 0, n = 0;
-    for (let a = -2; a <= 2; a++) {
-      for (let c = -2; c <= 2; c++) {
-        if (a * a + c * c > 5) continue;
-        s += px(p + a * rp / 2, r + c * rp / 2);
+    const [px0, py0] = mp(H, b.x, b.y);
+    b.px = px0;
+    b.py = py0;
+    const u = ((b.x - fx0) / sx) * WW;
+    const v = ((b.y - fy0) / sy) * WH;
+    const rPx = Math.max(3, b.r * (ppmX + ppmY) * 0.5);
+    const ri = Math.max(2, 0.55 * rPx);
+    const r2 = ri * ri, riInt = Math.ceil(ri);
+    let sNorm = 0, sBg = 0, n = 0;
+    for (let dy = -riInt; dy <= riInt; dy++) {
+      const vv = Math.round(v + dy);
+      if (vv < 0 || vv >= WH) continue;
+      for (let dx = -riInt; dx <= riInt; dx++) {
+        if (dx * dx + dy * dy > r2) continue;
+        const uu = Math.round(u + dx);
+        if (uu < 0 || uu >= WW) continue;
+        const lp = Math.max(25, bgAt(uu, vv));
+        sNorm += Math.min(1, wg[vv * WW + uu] / lp);
+        sBg += lp;
         n++;
       }
     }
-    b.m = s / n;
-
-    // Yerel kâğıt parlaklığı (gölge etkisini azaltmak için baloncuk çevresinde 8 nokta)
-    const rb = Math.max(4, 1.35 * b.r * sc);
-    const ring = [];
-    for (let k = 0; k < 8; k++) {
-      const ang = k * Math.PI / 4;
-      const rx = p + Math.cos(ang) * rb;
-      const ry = r + Math.sin(ang) * rb;
-      if (rx >= 0 && ry >= 0 && rx < w && ry < h) ring.push(px(rx, ry));
-    }
-    ring.sort((a, b) => a - b);
-    b.bg = ring.length ? ring[Math.floor(ring.length * 0.65)] : 0;
+    b.m = n ? (sNorm / n) * 255 : 255;
+    b.bg = n ? sBg / n : 255;
+    b.rawD = Math.max(0, 1 - b.m / 255);
   });
 
-  const ms = it.map(b => b.m).sort((a, b) => a - b);
-  const fallbackPaper = ms[Math.floor(ms.length * .9)] || 255;
-  it.forEach(b => {
-    const paper = Math.max(60, b.bg || fallbackPaper);
-    b.d = Math.max(0, (paper - b.m) / paper);
-  });
+  // 6) Satır / sütun içi en açık şıkları baz alarak gölge ve baskı harf etkisini sıfırla
+  const applyGroup = grp => {
+    if (!grp.length) return [-1, 0];
+    const s = grp.map(b => b.rawD).sort((a, b) => a - b);
+    const k = s.length <= 1 ? 0 : Math.max(1, Math.min(s.length - 1, Math.ceil(s.length / 2)));
+    const ref = k ? Math.min(0.30, s.slice(0, k).reduce((a, v) => a + v, 0) / k) : 0;
+    grp.forEach(b => { b.d = Math.max(0, b.rawD - ref); });
+    return pick(grp.map(b => b.d));
+  };
 
   const ids = [], ans = C.courses.map(c => Array.from({ length: c.q }, () => []));
   for (let c = 0; c < C.idCols; c++) {
-    ids.push(pick(it.filter(b => b.k == 'i' && b.c == c).sort((a, b) => a.y - b.y).map(b => b.d)));
+    ids.push(applyGroup(it.filter(b => b.k == 'i' && b.c == c).sort((a, b) => a.y - b.y)));
   }
   C.courses.forEach((co, ci) => {
     for (let k = 0; k < co.q; k++) {
-      ans[ci][k] = pick(it.filter(b => b.k == 'q' && b.ci == ci && b.q == k).sort((a, b) => a.o - b.o).map(b => b.d));
+      ans[ci][k] = applyGroup(it.filter(b => b.k == 'q' && b.ci == ci && b.q == k).sort((a, b) => a.o - b.o));
     }
   });
 
+  const all = ids.concat(...ans);
+  const bad = all.filter(x => x[1] == 2).length;
+  const wrn = all.filter(x => x[1] == 1).length;
+  const empty = all.filter(x => x[0] < 0).length;
+
   if (typeof DBG !== 'undefined') {
     DBG.log(
-      `OKUM: kaynak=${src} sınav="${C.name}" idCols=${C.idCols} ` +
-      `dersler=[${C.courses.map(c => `${c.n}:${c.q}/${c.o}`).join(',')}] ` +
-      `FID=${Fp.length}/${FID.length} ekstraD=[${extraMatched.map(e => e.d).join(',')}] ` +
-      `K=${K.length} it=${it.length} globalP=${Math.round(fallbackPaper)}`,
+      `OKUM: kaynak=${src} sınav="${C.name}" warp=${WW}x${WH} ` +
+      `FID=${Fp.length}/${FID.length} BG=[${Math.round(minBg)}..${Math.round(maxBg)}] ` +
+      `ok=${all.length - empty - bad - wrn} tur=${wrn} kır=${bad} boş=${empty}`,
       src.includes('FALLBACK') ? 'warn' : 'ok'
     );
   }
 
   cur = { C, ids, ans, img, q, it, sc, pp: extraMatched.map(e => [e.x, e.y]) };
-  const bad = ids.concat(...ans).filter(x => x[1] == 2).length;
   paused = true;
   stat(bad ? `Okundu — ${bad} belirsiz işaret var, kontrol edin` : 'Okundu ✓ — kontrol edip onaylayın', bad ? 'var(--am)' : 'var(--ac)');
   rv();
 }
-  const roster = () => {
+
+const roster = () => {
   const m = {};
   (S.roster || '').split('\n').forEach(l => {
     const a = l.trim().match(/^(\d+)[\s;,]+(.+)$/);

@@ -285,20 +285,22 @@ function pick(ds) {
 
 function readForm(img, g, w, h, q, once, K) {
   let C = qrC;
+  let src = qrC ? 'QR(önbellek)' : '';
   if (!C) {
     let r = null;
     try { r = jsQR(img.data, w, h); } catch (e) { r = null; }
     if (r && r.data.indexOf('OMR1|') == 0) {
       const p = parse(r.data);
-      if (p) { C = qrC = p; qloc = r.location; }
+      if (p) { C = qrC = p; qloc = r.location; src = 'QR'; }
     } else if (!once && ++qt < 6) {
       stat('Kilitlendi — QR kod okunuyor…', 'var(--am)');
       return;
     } else {
       C = S;
+      src = 'S(FALLBACK!)';
     }
   }
-  if (!C) C = S;
+  if (!C) { C = S; src = 'S(boş)'; }
   if (C !== S && C.uid && C.uid !== S.id && !IGN[C.uid]) return mism(C);
 
   qt = 0;
@@ -307,6 +309,7 @@ function readForm(img, g, w, h, q, once, K) {
     stat('Köşe noktaları hizalanamadı — formu düz tutun', 'var(--am)');
     return;
   }
+  const extraMatched = [];
   FID.slice(4).forEach(f => {
     const [a, b] = mp(H0, f[0], f[1]);
     let best = null, bd = 1e9;
@@ -317,6 +320,7 @@ function readForm(img, g, w, h, q, once, K) {
     if (best && bd < .04 * w) {
       Fp.push(f);
       Pp.push([best.x, best.y]);
+      extraMatched.push({ x: best.x, y: best.y, d: Math.round(bd) });
     }
   });
   const H = hom(Fp, Pp) || H0;
@@ -327,6 +331,7 @@ function readForm(img, g, w, h, q, once, K) {
     y = Math.round(y);
     return x < 0 || y < 0 || x >= w || y >= h ? 255 : g[y * w + x];
   };
+
   it.forEach(b => {
     const [p, r] = mp(H, b.x, b.y), rp = .52 * b.r * sc;
     b.px = p;
@@ -340,10 +345,26 @@ function readForm(img, g, w, h, q, once, K) {
       }
     }
     b.m = s / n;
+
+    // Yerel kâğıt parlaklığı (gölge etkisini azaltmak için baloncuk çevresinde 8 nokta)
+    const rb = Math.max(4, 1.35 * b.r * sc);
+    const ring = [];
+    for (let k = 0; k < 8; k++) {
+      const ang = k * Math.PI / 4;
+      const rx = p + Math.cos(ang) * rb;
+      const ry = r + Math.sin(ang) * rb;
+      if (rx >= 0 && ry >= 0 && rx < w && ry < h) ring.push(px(rx, ry));
+    }
+    ring.sort((a, b) => a - b);
+    b.bg = ring.length ? ring[Math.floor(ring.length * 0.65)] : 0;
   });
+
   const ms = it.map(b => b.m).sort((a, b) => a - b);
-  const paper = ms[Math.floor(ms.length * .9)] || 255;
-  it.forEach(b => b.d = Math.max(0, (paper - b.m) / paper));
+  const fallbackPaper = ms[Math.floor(ms.length * .9)] || 255;
+  it.forEach(b => {
+    const paper = Math.max(60, b.bg || fallbackPaper);
+    b.d = Math.max(0, (paper - b.m) / paper);
+  });
 
   const ids = [], ans = C.courses.map(c => Array.from({ length: c.q }, () => []));
   for (let c = 0; c < C.idCols; c++) {
@@ -355,29 +376,22 @@ function readForm(img, g, w, h, q, once, K) {
     }
   });
 
-  cur = { C, ids, ans, img, q, it, sc };
+  if (typeof DBG !== 'undefined') {
+    DBG.log(
+      `OKUM: kaynak=${src} sınav="${C.name}" idCols=${C.idCols} ` +
+      `dersler=[${C.courses.map(c => `${c.n}:${c.q}/${c.o}`).join(',')}] ` +
+      `FID=${Fp.length}/${FID.length} ekstraD=[${extraMatched.map(e => e.d).join(',')}] ` +
+      `K=${K.length} it=${it.length} globalP=${Math.round(fallbackPaper)}`,
+      src.includes('FALLBACK') ? 'warn' : 'ok'
+    );
+  }
+
+  cur = { C, ids, ans, img, q, it, sc, pp: extraMatched.map(e => [e.x, e.y]) };
   const bad = ids.concat(...ans).filter(x => x[1] == 2).length;
   paused = true;
   stat(bad ? `Okundu — ${bad} belirsiz işaret var, kontrol edin` : 'Okundu ✓ — kontrol edip onaylayın', bad ? 'var(--am)' : 'var(--ac)');
   rv();
 }
-
-const roster = () => {
-  const m = {};
-  (S.roster || '').split('\n').forEach(l => {
-    const a = l.trim().match(/^(\d+)[\s;,]+(.+)$/);
-    if (a) m[+a[1]] = a[2].trim();
-  });
-  return m;
-};
-const idStr = ids => ids.map(x => x[0] >= 0 ? x[0] : x[0] == -2 ? '*' : '?').join('');
-const who = ids => {
-  const n = idStr(ids);
-  return [n, /^\d+$/.test(n) ? roster()[+n] || null : null];
-};
-const nameTag = (no, ad) => !(S.roster || '').trim() ? '' : ad
-  ? `<span style="color:var(--gl);font-weight:700">→ ${esc(ad)}</span>`
-  : `<span class=warn>→ ${/^\d+$/.test(no) ? 'listede yok' : 'numara eksik'}</span>`;
 
 function paint() {
   if (!cur || !cur.img) return;
@@ -387,6 +401,30 @@ function paint() {
   cx.beginPath();
   [0, 1, 3, 2, 0].forEach((k, i) => i ? cx.lineTo(...cur.q[k]) : cx.moveTo(...cur.q[k]));
   cx.stroke();
+
+  if (qloc) {
+    cx.strokeStyle = '#1fd6e0';
+    cx.lineWidth = 3;
+    cx.beginPath();
+    ['topLeftCorner', 'topRightCorner', 'bottomRightCorner', 'bottomLeftCorner', 'topLeftCorner']
+      .forEach((k, i) => i ? cx.lineTo(qloc[k].x, qloc[k].y) : cx.moveTo(qloc[k].x, qloc[k].y));
+    cx.stroke();
+  }
+
+  if (cur.pp && cur.pp.length) {
+    cx.strokeStyle = '#ff00ff';
+    cx.lineWidth = 3;
+    cur.pp.forEach(([x, y]) => cx.strokeRect(x - 7, y - 7, 14, 14));
+  }
+
+  cx.strokeStyle = 'rgba(31,214,224,0.65)';
+  cx.lineWidth = 1.5;
+  cur.it.forEach(b => {
+    const r = Math.max(3, .6 * b.r * cur.sc);
+    cx.beginPath();
+    cx.arc(b.px, b.py, r, 0, 7);
+    cx.stroke();
+  });
 
   const dot = (b, s) => {
     if (!b) return;
